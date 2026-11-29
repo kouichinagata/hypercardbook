@@ -45,11 +45,12 @@ export const handle: Handle = async ({ event, resolve }) => {
             data: { user },
             error
         } = await event.locals.supabase.auth.getUser();
-        if (error) {
+        if (error || !user) {
             return { session: null, user: null };
         }
 
-        return { session, user };
+        // Hand out the user getUser() verified, not the one read from the cookie, so every session.user is trustworthy.
+        return { session: { ...session, user }, user };
     };
 
     const { session, user } = await event.locals.safeGetSession();
