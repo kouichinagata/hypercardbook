@@ -23,9 +23,10 @@ import { addPage, dbPages, deletePage, parseFieldSelector, refererCard, searchPa
 //     In PapeRobo the card runs in a sandboxed iframe (no Referer, opaque origin): it sends the ticket PapeRobo opened it with
 //     (the `paperobo_share` parameter of its own URL) as `X-PapeRobo-Share`, and the ticket names the card.
 //   - an outside program: Authorization: Bearer <the owner's API key>.
-// A template (the class of a DB) is never written. In PapeRobo, a card whose developer owns the template gets the PapeRobo user
-// who opened it their own DB made from the template (one per user and template); the card keeps calling with the template's id.
-// Opened anywhere else, who opened it is not known, so a template is refused with a message to sign in.
+// A template (the class of a DB) is never written. In PapeRobo, a card whose developer owns the template works in the DB of the
+// person who pasted the card into the chat, made from the template (one per user and template); everyone who opens it in that
+// chat reads and writes that DB, and the card keeps calling with the template's id.
+// Opened anywhere else, who pasted it is not known, so a template is refused with a message to sign in.
 // Body: text/markdown; charset=utf-8. Any origin may call it (no cookies are read), so a sandboxed iframe can.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const METHOD: Record<string, string> = { add: 'POST', delete: 'DELETE', search: 'GET', get: 'GET', update: 'PATCH' };
@@ -54,16 +55,16 @@ function cardOwner(card: Book | null): string | null {
     return card && isCardMarkdown(card.markdown_content) ? card.user_id : null;
 }
 
-/** The user's own DB made from the template: one per user and template (the slug is fixed), made the first time */
-async function viewerCopy(admin: ReturnType<typeof adminClient>, template: Book, viewer: string): Promise<Book | null> {
-    const slug = `db-${template.id}-${viewer}`;
+/** The paster's own DB made from the template: one per user and template (the slug is fixed), made the first time */
+async function pasterCopy(admin: ReturnType<typeof adminClient>, template: Book, paster: string): Promise<Book | null> {
+    const slug = `db-${template.id}-${paster}`;
     const find = async () => {
-        const { data } = await admin.from('books').select('id, user_id, markdown_content, version').eq('slug', slug).eq('user_id', viewer).order('created_at').limit(1).maybeSingle();
+        const { data } = await admin.from('books').select('id, user_id, markdown_content, version').eq('slug', slug).eq('user_id', paster).order('created_at').limit(1).maybeSingle();
         return data as Book | null;
     };
     const found = await find();
     if (found) return found;
-    const madeId = await createContract(admin, viewer, template.id, slug);
+    const madeId = await createContract(admin, paster, template.id, slug);
     const copy = await find();
     // Made twice at the same time: keep the first one
     if (madeId && copy && copy.id !== madeId) await admin.from('books').delete().eq('id', madeId);
@@ -90,10 +91,9 @@ async function ownBook(request: Request, url: URL, id: string, client: string): 
         userId = cardOwner(card);
         if (!userId) return { response: fail(401, 'The PapeRobo ticket does not name a card.') };
         caller = `card:${card!.id}:${grant.viewer || client}`;
-        // The developer's template: the PapeRobo user who opened the card works in their own DB made from it
+        // The developer's template: everyone in the chat works in the DB of the person who pasted the card there, made from it
         if (book && book.user_id === userId && isTemplate(book.markdown_content || '')) {
-            if (!grant.viewer) return { response: fail(401, SIGN_IN) };
-            const copy = await viewerCopy(admin, book, grant.viewer);
+            const copy = await pasterCopy(admin, book, grant.selectedBy);
             if (!copy) return { response: fail(503, 'Could not make your copy of the database.') };
             return { book: copy, caller };
         }
