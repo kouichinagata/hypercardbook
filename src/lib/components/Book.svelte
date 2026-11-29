@@ -1618,7 +1618,7 @@
                 <div class="page-side" class:full-layout={pageLayout === 'full' || pageLayout === 'fill'} style:display={(currentIndex !== -1 && (viewMode === 'spread' || currentSubPage === 0)) ? 'flex' : 'none'}>
                     {#if hasBio && currentIndex === total}
                         <div class="image-container" id="imageArea" style:display="flex">
-                            <img src={normalizePath(authorImage || 'author_avatar.png')} alt="Photo" style="width: auto !important; height: auto !important; max-width: 100% !important; max-height: 100% !important; border-radius: 50%; object-fit: cover; box-shadow: 0 6px 15px rgba(0,0,0,0.15);" />
+                            <img src={normalizePath(authorImage || 'author_avatar.png')} alt="Author" style="width: auto !important; height: auto !important; max-width: 100% !important; max-height: 100% !important; border-radius: 50%; object-fit: cover; box-shadow: 0 6px 15px rgba(0,0,0,0.15);" />
                         </div>
                     {:else if hasToc && currentIndex === 0}
                         <div class="markdown-body left-markdown" id="leftTextArea" style:display="block"></div>
@@ -1648,7 +1648,7 @@
                                 <ul class="book-toc-list">
                                     {#each tocItems as item}
                                         <li>
-                                            <a href="javascript:void(0)" onclick={(e) => { e.preventDefault(); jumpToPage(item.jumpIndex); }}>
+                                            <a href="#page-{item.jumpIndex}" onclick={(e) => { e.preventDefault(); jumpToPage(item.jumpIndex); }}>
                                                 <span class="toc-title">{item.title}</span>
                                                 <span class="toc-dots"></span>
                                                 <span class="toc-page">{item.pageStr}</span>
@@ -1721,7 +1721,7 @@
                 <ul class="book-toc-list" style:display="block">
                     {#each tocItems as item}
                         <li>
-                            <a href="javascript:void(0)" onclick={(e) => { e.preventDefault(); jumpToPage(item.jumpIndex); }}>
+                            <a href="#page-{item.jumpIndex}" onclick={(e) => { e.preventDefault(); jumpToPage(item.jumpIndex); }}>
                                 <span class="toc-title">{item.title}</span>
                                 <span class="toc-dots"></span>
                                 <span class="toc-page">{item.pageStr}</span>
@@ -2073,11 +2073,6 @@
     .page-slider::-webkit-slider-thumb:hover {
         transform: scale(1.3);
     }
-    .page-progress {
-        font-size: 0.85rem; font-weight: bold; min-width: 60px; text-align: center;
-        font-family: system-ui, -apple-system, sans-serif;
-        color: var(--text-color); opacity: 0.8;
-    }
 
     /* --- Bottom Link List / TOC --- */
     .footer-box {
@@ -2160,12 +2155,6 @@
         font-weight: bold;
         z-index: 2;
         background: transparent;
-    }
-
-    /* --- Author Biography Page Stylings --- */
-    .author-photo-container {
-        display: flex; flex-direction: column; align-items: center; justify-content: center;
-        width: 100%; height: 100%;
     }
 
     /* --- Fullscreen Styles --- */

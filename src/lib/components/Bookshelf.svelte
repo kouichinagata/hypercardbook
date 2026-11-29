@@ -59,12 +59,13 @@
 
         const rowsMap = new Map<number, any[]>();
         measureElements.forEach((el, index) => {
-            if (!el) return;
+            const book = displayBooks[index];
+            if (!el || !book) return;
             const offset = el.offsetTop;
             if (!rowsMap.has(offset)) {
                 rowsMap.set(offset, []);
             }
-            rowsMap.get(offset)!.push(displayBooks[index]);
+            rowsMap.get(offset)!.push(book);
         });
 
         const sortedOffsets = Array.from(rowsMap.keys()).sort((a, b) => a - b);
@@ -1388,15 +1389,6 @@
         font-size: 1.1rem;
         font-weight: bold;
         box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-    }
-
-    @media (max-width: 600px) {
-        .shelf-stack-mode-btn {
-            top: 10px;
-            right: 20px;
-            padding: 4px 8px;
-            font-size: 0.7rem;
-        }
     }
 
     /* Styles for virtual more button */
