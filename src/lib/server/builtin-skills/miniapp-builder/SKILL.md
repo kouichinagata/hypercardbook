@@ -11,7 +11,9 @@ description: "HyperCardBookのミニアプリ（play_mode: miniapp）やブラ�
 - `id`、`title`、`author: Quark`、`description`、`play_mode: miniapp`、`theme_color` を入れる。
 - 本文に `# タイトル` の見出しは入れない（ユーザーが求めたときだけ）。タイトルはフロントマターに入れる。
 - 「遊び方」の説明ページは、ユーザーが求めたときだけ付ける。
-- 配色はダーク調を基本にする。
+- 本棚の表紙色は、ミニアプリごとに `theme_color` で指定する。
+- ユーザーから表紙色の指定がなければ `theme_color: '#F8C8DC'` を使う。指定があればその色を優先する。
+- アプリ内の配色は、アプリの用途やユーザーの指定に合わせて CSS で設定する。
 
 ## 2. 画面サイズ（PapeRobo埋め込み）
 ### 基準
