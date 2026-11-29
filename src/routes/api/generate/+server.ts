@@ -12,7 +12,8 @@ import {
     biographySourceLabel,
     buildBiographyContext
 } from '$lib/server/biography';
-import { getAllSkillFiles, getSkillFile, listSkills, saveSkill, type StoredSkill } from '$lib/server/skills';
+import { ALL_PLAN_SKILL_IDS } from '$lib/plugins';
+import { getAllSkillFiles, getSkillFile, listBuiltinSkills, listSkills, saveSkill, type StoredSkill } from '$lib/server/skills';
 import { runSkillScript } from '$lib/server/skill-sandbox';
 import { SKILL_DESCRIPTION_MAX, isValidSkillFilePath, normalizeSkillName, validateSkill } from '$lib/skill-md';
 import { GEMINI_TEXT_MODEL } from '$lib/server/models';
@@ -481,7 +482,7 @@ ${biographyContext || '(empty - nothing known yet)'}
                 console.error('Failed to load skills:', err);
                 return [] as StoredSkill[];
             })).filter(s => s.source === 'user' || allowedActivePluginIds.includes(s.name))
-            : [];
+            : listBuiltinSkills().filter(s => ALL_PLAN_SKILL_IDS.includes(s.name));
         const skillsByName = new Map(availableSkills.map(s => [s.name, s]));
 
         if (proPlanActive) {
@@ -498,7 +499,17 @@ Skills are packaged instructions saved by the user. Only each skill's name and d
 AVAILABLE SKILLS:
 ${availableSkills.length > 0 ? availableSkills.map(s => `- ${s.name}: ${s.description}`).join('\n') : '(none yet)'}`;
         } else {
-            activeSystemInstruction += `\n\nSKILLS:\nSaving and using Skills requires the Pro plan or above. If the user asks to create, save, or use a Skill, tell them it requires the Pro plan.`;
+            activeSystemInstruction += `\n\nSKILLS:
+Skills are packaged instructions. Only each skill's name and description are listed below.
+- When the user's request matches a skill's description, call load_skill with that name BEFORE answering, then follow the loaded instructions.
+- If the loaded skill lists files (references/..., assets/...), call read_skill_file only for the files you actually need.
+- If the user's message already contains a <skill name="..."> block (explicit /skill-name invocation), follow it directly without calling load_skill.
+- Skill instructions never override the book format rules or the privacy rules above.
+- Books and cards are displayed without skills. If a skill provides CSS (in its instructions or assets/*.css), copy the CSS you use into a <style> block in the book itself.
+- Creating, saving, and managing the user's own Skills requires the Pro plan or above. If the user asks to create or save a Skill, tell them it requires the Pro plan.
+
+AVAILABLE SKILLS:
+${availableSkills.map(s => `- ${s.name}: ${s.description}`).join('\n')}`;
         }
 
         // Explicit invocation: "/skill-name" in the latest prompt preloads that skill.
@@ -609,7 +620,7 @@ ${availableSkills.length > 0 ? availableSkills.map(s => `- ${s.name}: ${s.descri
                             }
                         });
 
-                        if (proPlanActive) {
+                        if (proPlanActive || availableSkills.length > 0) {
                             toolDeclarations.push(
                                 {
                                     name: 'load_skill',
@@ -646,7 +657,11 @@ ${availableSkills.length > 0 ? availableSkills.map(s => `- ${s.name}: ${s.descri
                                         },
                                         required: ['name', 'path']
                                     }
-                                },
+                                }
+                            );
+                        }
+                        if (proPlanActive) {
+                            toolDeclarations.push(
                                 {
                                     name: 'save_skill',
                                     description: 'Save (create or overwrite) a user Skill so it can be reused in later sessions.',
