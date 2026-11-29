@@ -56,8 +56,8 @@ function cardOwner(card: Book | null): string | null {
 }
 
 /** The paster's own DB made from the template: one per user and template (the slug is fixed), made the first time */
-async function pasterCopy(admin: ReturnType<typeof adminClient>, template: Book, paster: string): Promise<Book | null> {
-    const slug = `db-${template.id}-${paster}`;
+async function pasterCopy(admin: ReturnType<typeof adminClient>, template: Book, paster: string, scope?: string): Promise<Book | null> {
+    const slug = `db-${template.id}-${paster}${scope ? `-${scope}` : ''}`;
     const find = async () => {
         const { data } = await admin.from('books').select('id, user_id, markdown_content, version').eq('slug', slug).eq('user_id', paster).order('created_at').limit(1).maybeSingle();
         return data as Book | null;
@@ -93,7 +93,10 @@ async function ownBook(request: Request, url: URL, id: string, client: string): 
         caller = `card:${card!.id}:${grant.viewer || client}`;
         // The developer's template: everyone in the chat works in the DB of the person who pasted the card there, made from it
         if (book && book.user_id === userId && isTemplate(book.markdown_content || '')) {
-            const copy = await pasterCopy(admin, book, grant.selectedBy);
+            const frontmatter = card?.markdown_content?.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)?.[1];
+            const conversationScoped = /^db_scope:[ \t]*conversation[ \t]*\r?$/m.test(frontmatter ?? '');
+            if (conversationScoped && !grant.conversation) return { response: fail(403, 'Open this Mini App from its shared chat message.') };
+            const copy = await pasterCopy(admin, book, grant.selectedBy, conversationScoped ? grant.conversation?.scope : undefined);
             if (!copy) return { response: fail(503, 'Could not make your copy of the database.') };
             return { book: copy, caller };
         }

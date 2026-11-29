@@ -5,6 +5,7 @@ import type { RequestHandler } from './$types';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { adminClient, applyStamp } from '$lib/server/signatures';
 import { createContract } from '$lib/server/contracts';
+import { validMiniAppConversation } from '$lib/server/paperoboDocumentTicket';
 import { isContract } from '$lib/signature/contract';
 import { documentSecret, documentClient, accessibleDocument, documentKind, documentLinks } from '$lib/server/paperoboDocuments';
 /** A private copy of a document on the user's shelf; the copy has its own id, so editing it never changes the original */
@@ -73,9 +74,12 @@ export const POST: RequestHandler = async ({ request, url }) => {
         return json({ ok: true, document: { id: row.id, title: row.title, kind: documentKind(row.markdown_content), source: row.markdown_content, isPublic: row.is_public === true } });
     }
     if (body.action === 'open') {
+        const conversation = body.conversation;
+        if (conversation !== undefined && (documentKind(row.markdown_content) !== 'miniapp' ||
+            !validMiniAppConversation(conversation) || !conversation.members.includes(body.userId))) throw error(400, 'Invalid Mini App conversation.');
         return json({
             ok: true,
-            ...documentLinks(row, selectedBy, url, true, body.userId),
+            ...documentLinks(row, selectedBy, url, true, body.userId, conversation),
             isPublic: row.is_public === true,
             hasSignMarkers: documentKind(row.markdown_content) === 'card' && hasSignMarkers(row.markdown_content)
         }, { headers: { 'Cache-Control': 'no-store' } });
