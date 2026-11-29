@@ -1,0 +1,60 @@
+---
+name: verify-ui
+description: "MarkdownAI の入力欄（テキスト、日付、チェック、ラジオ、スライダー、選択肢、メール送信ボタン、手書きサイン）で、入力すると Card に保存される画面アプリを作ります。保存先は Card です。「申込フォーム」「アンケート」「チェックリスト」「入力画面」「記入して保存できる Card」のときに使います。署名して確定する契約書・証明書は contract-certificate を使います。"
+---
+# MarkdownAI の入力画面（Verify UI）の作り方
+
+`{{MarkdownAI…}}` を Card の本文に書くと、その場所が入力欄になります。ユーザーが入力すると、値は `=` の後ろに入って Card に保存されます。JavaScript を書かなくても、入力して保存できる画面になります。
+
+## 基本の形
+
+```markdown
+---
+id: event-signup
+title: Event Sign-up
+play_mode: card
+---
+# Event Sign-up
+
+Name: {{MarkdownAIinput}}
+
+Date: {{MarkdownAIinput:date}}
+
+Session: {{MarkdownAIselect}}
+- Morning
+- Afternoon
+{{/MarkdownAIselect}}
+
+Lunch: {{MarkdownAIcheck}}
+
+Satisfaction: {{MarkdownAIslider:1,5}}
+
+Comments: {{MarkdownAIinput:textarea}}
+
+{{MarkdownAIbutton:mailto:office@example.com}}
+```
+
+## 入力欄
+
+| 書き方 | 内容 |
+|---|---|
+| `{{MarkdownAIinput}}` | 1行のテキスト |
+| `{{MarkdownAIinput:xxxx}}` / `:XXXX` / `:nnnn` / `:NNNN` | 4文字まで / ちょうど4文字 / 数字4桁まで / ちょうど4桁（数は変えられます） |
+| `{{MarkdownAIinput:date}}` / `:time` / `:textarea` | 日付 / 時刻 / 複数行 |
+| `{{MarkdownAIcheck}}` | チェックボックス（`{{MarkdownAIcheck:x}}` で最初からオン） |
+| `{{MarkdownAIradio}}` | ラジオボタン。続けて書いた行が1グループ（`:x` で最初から選択） |
+| `{{MarkdownAIslider:0,100}}` | 最小〜最大の整数 |
+| `{{MarkdownAIselect}}` + Markdown のリスト + `{{/MarkdownAIselect}}` | 選択肢 |
+| `{{MarkdownAIbutton:mailto}}` / `{{MarkdownAIbutton:mailto:a@example.com,b@example.com}}` | Card の内容を本文にしてメールアプリを開くボタン |
+| `{{MarkdownAIverify}}` / `{{myMarkdownAIverify}}` / `{{your MarkdownAIverify}}` | 手書きサイン（だれでも / 作った本人 / 相手）。何度でも書き直せます |
+
+- これらは何度でも書き換えられ、変えるたびに Card に保存されます。
+- 値を最初から入れておくときは `=` の後ろに書きます：`{{MarkdownAIinput=Taro}}`、`{{MarkdownAIcheck=x}}`、`{{MarkdownAIslider:0,100=50}}`、選択肢の項目は末尾に `=x`。
+- ` ``` ` のコードブロックや `` ` `` の中に書いたものは入力欄になりません。
+
+## 気をつけること
+
+- 入力欄のある Card はテンプレートとして扱われます。ワークスペースの外で開くと、そのテンプレートから入力用の Card（1回の記入につき1つ）が作られ、値はそちらに保存されます。テンプレート本体は持ち主しか書き換えられません。
+- 一度だけ確定する `Confirm` 付きの入力欄（`{{MarkdownAIinputConfirm}}` など）と、確定する署名 `{{MarkdownAIverifyConfirm}}` は、契約書・証明書用です。`contract-certificate` Skill を使います。
+- 見た目を整えるときは `card-app` Skill のルール（`<style>` を外側のクラスで囲む、HTML の中に空行を入れない）に従います。
+- 新しく作るときは Card 全体を1つの markdown コードブロックで出します。直すときは `edit_card` で、頼まれたところだけを変えます。
