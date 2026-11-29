@@ -9,6 +9,7 @@
     import './verify-fields.css';
     import SignaturePad from '$lib/signature/SignaturePad.svelte';
     import { isVerifyDocument } from '$lib/signature/contract';
+    import { takeScripts } from '$lib/markdown-scripts';
     import { VerifyView, type VerifySigner } from '$lib/signature/verify-view.svelte';
 
     let { 
@@ -839,8 +840,9 @@
 
     function renderPage(content: string, lazy = false): string {
         if (!content) return '';
+        const taken = takeScripts(content);
         
-        let processed = content.split('\n').map(line => {
+        let processed = taken.markdown.split('\n').map(line => {
             const trimmed = line.trim();
             const videoMatch = trimmed.match(/^video:\s*(.*)/);
             if (videoMatch) {
@@ -862,7 +864,7 @@
         });
         
         let html = marked.parse(processed) as string;
-        html = html.replace(/src="books\//g, 'src="/books/');
+        html = html.replace(/src="books\//g, 'src="/books/') + taken.scripts;
         if (lazy) {
             html = html.replace(/<img\b(?![^>]*\bloading=)/gi, '<img loading="lazy" decoding="async"');
         }

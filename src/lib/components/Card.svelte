@@ -6,6 +6,7 @@
     import './verify-fields.css';
     import SignaturePad from '$lib/signature/SignaturePad.svelte';
     import { isVerifyDocument } from '$lib/signature/contract';
+    import { takeScripts } from '$lib/markdown-scripts';
     import { VerifyView, type VerifySigner } from '$lib/signature/verify-view.svelte';
 
     let {
@@ -274,6 +275,8 @@
         // Remove the whole line of a style block so no blank line is left inside an HTML block (it would end the block)
         cleanMd = cleanMd.replace(new RegExp('^[ \\t]*<' + 'style>[\\s\\S]*?<' + '[\\/]style>[ \\t]*\\r?\\n?', 'gim'), '').replace(new RegExp(styleBlockPattern), '');
         cleanMd = verify.renderSlots(cleanMd);
+        const taken = takeScripts(cleanMd);
+        cleanMd = taken.markdown;
 
         let processed = cleanMd.split('\n').map(line => {
             const trimmed = line.trim();
@@ -308,7 +311,7 @@
         };
 
         let html = marked.parse(processed, { renderer, breaks: true }) as string;
-        html = html.replace(/src="books\//g, 'src="/books/');
+        html = html.replace(/src="books\//g, 'src="/books/') + taken.scripts;
         return html;
     });
 

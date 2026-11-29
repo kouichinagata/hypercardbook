@@ -802,7 +802,10 @@ ${markdown}
 
             let cardBodyHtml = '';
             if (markdown) {
-                const cleanMd = markdown.replace(/^---\s*[\s\S]*?\s*---/, '').trim();
+                // Styles and scripts are added to the page on their own (as export-html does), so they leave the body
+                const cleanMd = markdown.replace(/^---\s*[\s\S]*?\s*---/, '').trim()
+                    .replace(/<style>[\s\S]*?<\/style>/gi, '')
+                    .replace(/<script>[\s\S]*?<\/script>/gi, '');
                 let processed = cleanMd.split('\n').map((line: string) => {
                     const trimmed = line.trim();
                     const videoMatch = trimmed.match(/^video:\s*(.*)/);
