@@ -759,7 +759,7 @@ ${availableSkills.map(s => `- ${s.name}: ${s.description}`).join('\n')}`;
                             });
                         }
 
-                        if (proPlanActive && skillsByName.has(PICTURE_SKILL_NAME)) {
+                        if ((proPlanActive || imageToolsActive) && skillsByName.has(PICTURE_SKILL_NAME)) {
                             toolDeclarations.push({
                                 name: 'queue_picture_book_pages',
                                 description: `Queue picture-book illustrations to be drawn. The user's browser draws them AFTER your reply ends (one image per unit, with one shared character reference sheet; "wide" units are one double-page picture cut into left/right halves; "grid" units draw 2 or 4 separate PAGES in one image and cut them apart, so one image yields 2-4 pages) and puts each finished picture into the book. HARD LIMIT: at most ${PICTURE_RUN_MAX} images per user request, and the character sheet counts as one (so ${PICTURE_RUN_MAX - 1} units when a new sheet is needed, ${PICTURE_RUN_MAX} when character_sheet_url is given). Queue only the next batch; after the results, the user asks you to continue. Send style and characters only in the first call. Send book_markdown ONLY when creating the book (all units' tokens, including not-yet-drawn ones, which become 'not generated yet' frames); when drawing the remaining frames of an existing book, do NOT send book_markdown (the frames are filled in place and no text changes).${noEditToolNote}`,
@@ -1268,8 +1268,8 @@ ${availableSkills.map(s => `- ${s.name}: ${s.description}`).join('\n')}`;
                                         };
                                     }
                                 } else if (fc.name === 'queue_picture_book_pages') {
-                                    const chunk = !proPlanActive || !skillsByName.has(PICTURE_SKILL_NAME)
-                                        ? { error: 'The picture-book skill must be enabled (Pro plan or above).' }
+                                    const chunk = !(proPlanActive || imageToolsActive) || !skillsByName.has(PICTURE_SKILL_NAME)
+                                        ? { error: 'Picture books need the picture-book skill and Image Generation mode.' }
                                         : normalizePictureChunk(fc.args);
                                     if (!('error' in chunk) && chunk.job.character_sheet_url) pictureHasSheet = true;
                                     // 描く枚数は source_url のあるもの（切るだけ）を数えない

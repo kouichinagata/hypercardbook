@@ -1395,7 +1395,7 @@ ${markdown}
             const pictureJob = planNow ? null : extractPictureJob(accumulatedText);
             if (pictureJob) {
                 chatHistory[lastIndex].text = accumulatedText.replace(/\[PICTURE_JOB\][\s\S]*?\[\/PICTURE_JOB\]/g, '').trim();
-                await runPictureJobInChat(pictureJob);
+                await runPictureJobInChat(pictureJob, requestSource);
             }
 
             // 絵の修正（絵本・まんが共通）: 元の絵を元に描き直し、本の中の絵と入れ替える
@@ -1517,7 +1517,7 @@ ${markdown}
         }
     }
 
-    async function runPictureJobInChat(job: PictureJob) {
+    async function runPictureJobInChat(job: PictureJob, source = 'workspace') {
         const total = job.units.length;
         const index = chatHistory.length;
         const jobBookId = bookUuid;
@@ -1547,7 +1547,7 @@ ${markdown}
             }, abort.signal, (_unit, current) => {
                 partial = current;
                 applyNow(current);
-            });
+            }, source);
             // キャラシートまで描けたときだけ、最後にもう一度まとめて反映する（未生成の枠を含む）
             if (result.sheetUrl || !job.book_markdown) applyNow(result);
             setStatus(describePictureResult(job, result, markdown));

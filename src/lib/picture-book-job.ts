@@ -239,7 +239,7 @@ class PictureImageError extends Error {
 }
 
 /** 1 枚生成する。429・権限・容量・安全フィルターは再試行しない（無駄な消費を避ける）。その他は 1 回だけ再試行。 */
-async function requestPictureImage(prompt: string, aspectRatio: string, referenceImages: string[], signal?: AbortSignal): Promise<string> {
+async function requestPictureImage(prompt: string, aspectRatio: string, referenceImages: string[], signal?: AbortSignal, source = 'workspace'): Promise<string> {
     let last = new PictureImageError('other', 'Image generation failed.');
     for (let attempt = 0; attempt < 2; attempt++) {
         if (signal?.aborted) throw new Error('Cancelled.');
@@ -247,7 +247,7 @@ async function requestPictureImage(prompt: string, aspectRatio: string, referenc
             const res = await fetch('/api/generate-image', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...imageRequestHeaders() },
-                body: JSON.stringify({ prompt, count: 1, aspectRatio, source: 'workspace', referenceImages }),
+                body: JSON.stringify({ prompt, count: 1, aspectRatio, source, referenceImages }),
                 signal
             });
             const data = await res.json().catch(() => ({}));
@@ -297,7 +297,8 @@ export async function runPictureJob(
     job: PictureJob,
     onProgress: (p: PictureProgress) => void,
     signal?: AbortSignal,
-    onUnit?: (unit: PictureUnit, result: PictureResult) => void
+    onUnit?: (unit: PictureUnit, result: PictureResult) => void,
+    source = 'workspace'
 ): Promise<PictureResult> {
     const result: PictureResult = { urls: new Map(), failures: new Map(), wideSources: new Map() };
     const total = job.units.length;
@@ -309,7 +310,7 @@ export async function runPictureJob(
         onProgress({ done: 0, total, failed: 0, phase: 'sheet' });
         try {
             // キャラシートが無いと登場人物がぶれるので、失敗したらジョブ全体を止める
-            result.sheetUrl = await requestPictureImage(sheetPrompt, SHEET_ASPECT, [], signal);
+            result.sheetUrl = await requestPictureImage(sheetPrompt, SHEET_ASPECT, [], signal, source);
         } catch (err: any) {
             if (signal?.aborted) throw err;
             for (const unit of job.units) result.failures.set(unit.unit, { kind: 'not_attempted', message: 'Stopped: the character sheet could not be drawn.' });
@@ -336,13 +337,13 @@ export async function runPictureJob(
                 let wideUrl = unit.source_url;
                 if (cut) {
                     // 切る前に URL を控える。切るのだけ失敗しても、描き直さずに済む
-                    if (!wideUrl) wideUrl = await requestPictureImage(buildPicturePrompt(job, unit, Boolean(result.sheetUrl)), aspect, result.sheetUrl ? [result.sheetUrl] : [], signal);
+                    if (!wideUrl) wideUrl = await requestPictureImage(buildPicturePrompt(job, unit, Boolean(result.sheetUrl)), aspect, result.sheetUrl ? [result.sheetUrl] : [], signal, source);
                     result.wideSources.set(unit.unit, wideUrl);
                     const parts = await splitImage(wideUrl, cut.cols, cut.rows, signal);
                     cut.keys.forEach((k, i) => result.urls.set(`${unit.unit}_${k}`, parts[i]));
                     result.wideSources.delete(unit.unit);
                 } else {
-                    const url = await requestPictureImage(buildPicturePrompt(job, unit, Boolean(result.sheetUrl)), aspect, result.sheetUrl ? [result.sheetUrl] : [], signal);
+                    const url = await requestPictureImage(buildPicturePrompt(job, unit, Boolean(result.sheetUrl)), aspect, result.sheetUrl ? [result.sheetUrl] : [], signal, source);
                     result.urls.set(String(unit.unit), url);
                 }
                 onUnit?.(unit, result);
