@@ -70,6 +70,7 @@
     id={data.id} 
     backUrl={data.backUrl} 
     isEmbed={data.isEmbed} 
+    isMiniApp={data.isMiniApp}
     showNewTab={!data.isEmbed}
     activePluginIds={activePluginIds}
     currentUserId={data.currentUserId}

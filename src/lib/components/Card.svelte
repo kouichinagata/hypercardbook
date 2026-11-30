@@ -14,13 +14,14 @@
         id = '',
         showNewTab = true,
         isEmbed = false,
+        isMiniApp = false,
         backUrl = '/',
         activePluginIds = [],
         currentUserId = 'global',
         onMarkdownChange = undefined,
         signer = undefined
     }: {
-        markdown?: string; id?: string; showNewTab?: boolean; isEmbed?: boolean; backUrl?: string;
+        markdown?: string; id?: string; showNewTab?: boolean; isEmbed?: boolean; isMiniApp?: boolean; backUrl?: string;
         activePluginIds?: string[]; currentUserId?: string;
         onMarkdownChange?: (markdown: string) => void;
         // Who may sign which slot, and how (see VerifySigner)
@@ -425,7 +426,7 @@
         </div>
         {/if}
 
-        <div class="card-webview-frame" data-theme-color={['white', 'black', 'blue', 'pink', 'gold'].includes(cardThemeColor) ? cardThemeColor : 'white'} style={!['white', 'black', 'blue', 'pink', 'gold'].includes(cardThemeColor) ? `background-color: ${cardThemeColor};` : ''} class:embed-mode={isEmbed}>
+        <div class="card-webview-frame" class:mini-app={isMiniApp} data-theme-color={['white', 'black', 'blue', 'pink', 'gold'].includes(cardThemeColor) ? cardThemeColor : 'white'} style={!['white', 'black', 'blue', 'pink', 'gold'].includes(cardThemeColor) ? `background-color: ${cardThemeColor};` : ''} class:embed-mode={isEmbed}>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="card-webview-body verify-root markdown-body" onclick={verify.handleBodyClick} onchange={verify.handleBodyChange} oninput={verify.handleBodyInput}>
                 {#if verifyDoc}
@@ -639,5 +640,9 @@
         overflow: visible;
         margin: 0;
         border-radius: 0;
+    }
+
+    .card-webview-frame.mini-app {
+        padding: 0;
     }
 </style>
