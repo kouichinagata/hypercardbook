@@ -5,8 +5,10 @@ import { env as publicEnv } from '$env/dynamic/public';
 import { dev } from '$app/environment';
 import { contentOrigins, isMarkdownHost } from '$lib/content-origin';
 import { loadCardSource } from '$lib/server/card-source';
+import { stripFrontmatter } from '$lib/book-frontmatter';
 
-// A Card loaded with <script src>, import or <link rel="stylesheet"> is served as its source, as JavaScript or CSS.
+// A Card loaded with <script src>, import or <link rel="stylesheet"> is served as its source, as JavaScript or CSS,
+// without its YAML front matter (slug, title, is_public... stay usable on such a Card).
 // The browser says how it loads a URL in Sec-Fetch-Dest; opened as a page, a Card is shown as before.
 const CARD_PATH = /^\/hypercard\/([^/]+)\/?$/;
 const CARD_SOURCE_TYPES: Record<string, string> = {
@@ -27,7 +29,7 @@ async function cardSourceResponse(event: Parameters<Handle>[0]['event']): Promis
     try {
         const { markdownContent, row } = await loadCardSource(id, event.url, event.locals.supabase, event.fetch);
         const isPublic = !row || (row.is_public && !event.url.searchParams.has('paperobo_share'));
-        return new Response(event.request.method === 'HEAD' ? null : markdownContent, {
+        return new Response(event.request.method === 'HEAD' ? null : stripFrontmatter(markdownContent), {
             headers: {
                 'Content-Type': contentType,
                 'X-Content-Type-Options': 'nosniff',

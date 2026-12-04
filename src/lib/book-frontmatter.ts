@@ -77,3 +77,11 @@ export function bookColumnsFromFrontmatter(fm: BookFrontmatter) {
         ddc_code: fm.ddcCode || null
     };
 }
+
+// The front matter block at the very top: a "---" line, the YAML, and a closing "---" line
+const FRONTMATTER_BLOCK = /^﻿?---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
+
+/** The text after the YAML front matter (a Card served as JavaScript or CSS); without front matter, the text as it is. */
+export function stripFrontmatter(markdown: string): string {
+    return markdown.replace(FRONTMATTER_BLOCK, '');
+}

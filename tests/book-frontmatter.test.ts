@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isSameDocument, parseBookFrontmatter } from '../src/lib/book-frontmatter.ts';
+import { isSameDocument, parseBookFrontmatter, stripFrontmatter } from '../src/lib/book-frontmatter.ts';
 
 const mini = '---\nid: miniapp-1\ntitle: Tetris\nplay_mode: miniapp\n---\n# game';
 const book = '---\nid: book-1\ntitle: B\nplay_mode: book\n---\n# b';
@@ -40,4 +40,17 @@ test('a MiniApp save that drops or changes id / play_mode is not the same docume
 test('an open document without id is compared by play_mode', () => {
     assert.equal(isSameDocument('# untitled', book), true);
     assert.equal(isSameDocument('# untitled', mini), false);
+});
+
+test('stripFrontmatter drops only the YAML block at the top', () => {
+    const js = 'export const a = 1;\n';
+    assert.equal(stripFrontmatter(`---\nslug: my-lib\ntitle: Lib\nis_public: true\n---\n${js}`), js);
+    assert.equal(stripFrontmatter(`﻿---\r\ntitle: Lib\r\n---\r\n${js}`), js);
+    assert.equal(stripFrontmatter(`---\n---\n${js}`), js);
+    assert.equal(stripFrontmatter('---\ntitle: Lib\n---'), '');
+    // No front matter: the text as it is
+    assert.equal(stripFrontmatter(js), js);
+    assert.equal(stripFrontmatter('let a = 1;\n---\nb: 2\n---\n'), 'let a = 1;\n---\nb: 2\n---\n');
+    // A "---" not on a line of its own is not front matter
+    assert.equal(stripFrontmatter('---x\ntitle: Lib\n---\n'), '---x\ntitle: Lib\n---\n');
 });
