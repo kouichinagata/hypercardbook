@@ -1,18 +1,15 @@
-import { sharedDocument } from '$lib/server/paperoboDocuments';
+import { loadCardSource } from '$lib/server/card-source';
 import { isCardMarkdown, isMiniApp } from '$lib/play-mode';
 import { dev } from '$app/environment';
-import { servedOnMarkdown, viewerRedirect, type ContentRow } from '$lib/content-origin';
+import { servedOnMarkdown, viewerRedirect } from '$lib/content-origin';
 import { parseBookFrontmatter } from '$lib/book-frontmatter';
 import { isTemplate } from '$lib/signature/contract';
 import { createContract } from '$lib/server/contracts';
 import { adminClient } from '$lib/server/signatures';
 import { effectivePlanFromUser, isPaidPlan } from '$lib/plan';
-import { linkSharedBooks } from '$lib/server/link-access';
 import { isBookUuid } from '$lib/unlisted-mini-app';
 import type { PageServerLoad } from './$types';
-import { error, redirect } from '@sveltejs/kit';
-import fs from 'fs';
-import path from 'path';
+import { redirect } from '@sveltejs/kit';
 
 export const load: PageServerLoad = async ({ params, locals, url, fetch, setHeaders }) => {
     const { id } = params;
@@ -22,85 +19,9 @@ export const load: PageServerLoad = async ({ params, locals, url, fetch, setHead
     const logoParam = url.searchParams.get('logo');
     const fromParam = url.searchParams.get('from');
 
-    let markdownContent = '';
-    let ownerId = 'global';
-    // The DB row, when the content came from the books table (samples and static books stay on www)
-    let row: ContentRow | null = null;
-
-    // Check if the book ID matches a file in the 'samples' directory (sample books)
     const shareToken = url.searchParams.get('paperobo_share');
     if (shareToken) setHeaders({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
-    const sampleFilename = id.endsWith('.md') ? id : `${id}.md`;
-    const res = await fetch(`/samples/${sampleFilename}`);
-    
-    if (shareToken) {
-        const shared = await sharedDocument(shareToken, 'preview', id);
-        markdownContent = shared.markdown_content;
-        ownerId = shared.user_id;
-        row = shared;
-    } else if (res.ok) {
-        try {
-            markdownContent = await res.text();
-        } catch (err) {
-            console.error(`Failed to read fetched sample file ${sampleFilename}:`, err);
-            throw error(500, { message: 'Failed to read sample file' });
-        }
-    } else if (booksParam) {
-        // 1. If books parameter is specified in the URL, load directly from filesystem, bypass DB
-        const booksDir = path.resolve('static/books');
-        const filename = id.endsWith('.md') ? id : `${id}.md`;
-        const filePath = path.join(booksDir, filename);
-
-        if (fs.existsSync(filePath)) {
-            try {
-                markdownContent = fs.readFileSync(filePath, 'utf-8');
-            } catch (err) {
-                console.error(`Failed to read file ${filename}:`, err);
-                throw error(500, { message: 'Failed to read book file' });
-            }
-        } else {
-            // Fallback to database lookup if filesystem file does not exist
-            const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-            const query = supabase.from('books').select('id, markdown_content, user_id, created_at, is_public');
-            if (isUuid) {
-                query.eq('id', id);
-            } else {
-                query.eq('slug', id);
-            }
-
-            const { data, error: dbError } = await query.single();
-
-            if (dbError || !data) {
-                console.error(`Book not found in DB or file for "${id}":`, dbError);
-                throw error(404, { message: 'Book file not found' });
-            }
-            markdownContent = data.markdown_content;
-            ownerId = data.user_id || 'global';
-            row = data;
-        }
-    } else {
-        // 2. Otherwise, query Supabase database as usual
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-        const query = supabase.from('books').select('id, markdown_content, user_id, created_at, is_public, link_access');
-        if (isUuid) {
-            query.eq('id', id);
-        } else {
-            query.eq('slug', id);
-        }
-
-        // A non-public document is for its owner only (PapeRobo opens it with a ticket, see sharedDocument)
-        let { data, error: dbError } = await query.single();
-        // RLS hides a link-shared document from everyone but its owner: read it by UUID with the server key
-        if (!data && isUuid) data = (await linkSharedBooks([id], 'id, markdown_content, user_id, created_at, is_public, link_access'))[0] ?? null;
-
-        if (!data) {
-            console.error(`Book not found in DB for ID/slug "${id}":`, dbError);
-            throw error(404, { message: 'Book not found' });
-        }
-        markdownContent = data.markdown_content;
-        ownerId = data.user_id || 'global';
-        row = data;
-    }
+    const { markdownContent, ownerId, row } = await loadCardSource(id, url, supabase, fetch);
 
         // Check if markdown is actually a "Book" instead of a "Card" (/hyperbook picks the domain itself)
         const isCard = isCardMarkdown(markdownContent) || (!markdownContent.includes('play_mode: book') && !/Page\s*\d+:/i.test(markdownContent) && !/(?:^|\n)\s*\*\*\*\s*(?:\n|$)/.test(markdownContent));
@@ -112,7 +33,7 @@ export const load: PageServerLoad = async ({ params, locals, url, fetch, setHead
         // The owner opening their own template here (not in the workspace) gets a contract (Standard or above); a contract with variables left is opened as it is.
         // Before the domain redirect: the markdown domain has no session, so a link-shared template opened by its UUID would never be copied there.
         const ownerUserId = locals.session?.user.id;
-        if (row && !shareToken && ownerUserId && (row as ContentRow & { user_id?: string }).user_id === ownerUserId && isTemplate(markdownContent) && isPaidPlan(effectivePlanFromUser(locals.session?.user))) {
+        if (row && !shareToken && ownerUserId && row.user_id === ownerUserId && isTemplate(markdownContent) && isPaidPlan(effectivePlanFromUser(locals.session?.user))) {
             const contractId = await createContract(adminClient(), ownerUserId, row.id);
             if (contractId) throw redirect(302, `/hypercard/${contractId}${url.search}`);
         }

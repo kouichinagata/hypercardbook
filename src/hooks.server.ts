@@ -4,6 +4,43 @@ import { env } from '$env/dynamic/private';
 import { env as publicEnv } from '$env/dynamic/public';
 import { dev } from '$app/environment';
 import { contentOrigins, isMarkdownHost } from '$lib/content-origin';
+import { loadCardSource } from '$lib/server/card-source';
+
+// A Card loaded with <script src>, import or <link rel="stylesheet"> is served as its source, as JavaScript or CSS.
+// The browser says how it loads a URL in Sec-Fetch-Dest; opened as a page, a Card is shown as before.
+const CARD_PATH = /^\/hypercard\/([^/]+)\/?$/;
+const CARD_SOURCE_TYPES: Record<string, string> = {
+    script: 'text/javascript; charset=utf-8',
+    style: 'text/css; charset=utf-8'
+};
+
+async function cardSourceResponse(event: Parameters<Handle>[0]['event']): Promise<Response | null> {
+    const match = CARD_PATH.exec(event.url.pathname);
+    const contentType = CARD_SOURCE_TYPES[event.request.headers.get('sec-fetch-dest') || ''];
+    if (!match || !contentType || (event.request.method !== 'GET' && event.request.method !== 'HEAD')) return null;
+    let id: string;
+    try {
+        id = decodeURIComponent(match[1]);
+    } catch {
+        return null;
+    }
+    try {
+        const { markdownContent, row } = await loadCardSource(id, event.url, event.locals.supabase, event.fetch);
+        const isPublic = !row || (row.is_public && !event.url.searchParams.has('paperobo_share'));
+        return new Response(event.request.method === 'HEAD' ? null : markdownContent, {
+            headers: {
+                'Content-Type': contentType,
+                'X-Content-Type-Options': 'nosniff',
+                'Cache-Control': isPublic ? 'no-cache' : 'private, no-store',
+                Vary: 'Sec-Fetch-Dest',
+                ...(isPublic ? {} : { 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' })
+            }
+        });
+    } catch {
+        // Not found or not allowed: the same 404 a script or stylesheet gets anywhere else
+        return new Response('Not found.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', Vary: 'Sec-Fetch-Dest' } });
+    }
+}
 
 // Paths the markdown (content) domain serves: the viewers, the signing endpoint of a card, and the static files they read.
 // The Verify API is anonymous and reads no cookies, so a card there can call it. So is the HyperBook DB API (the owner's card or an API key).
@@ -83,9 +120,21 @@ export const handle: Handle = async ({ event, resolve }) => {
         throw redirect(303, '/');
     }
 
-    return resolve(event, {
+    const cardSource = await cardSourceResponse(event);
+    if (cardSource) return cardSource;
+
+    const response = await resolve(event, {
         filterSerializedResponseHeaders(name) {
             return name === 'content-range' || name === 'x-supabase-api-version';
         }
     });
+    // The same Card URL answers with a page or with its source, so caches keep them apart
+    if (CARD_PATH.test(pathname)) {
+        try {
+            response.headers.append('Vary', 'Sec-Fetch-Dest');
+        } catch {
+            // Immutable headers (a response passed through as it is): leave them
+        }
+    }
+    return response;
 };
