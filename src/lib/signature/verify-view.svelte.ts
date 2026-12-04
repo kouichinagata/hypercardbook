@@ -5,7 +5,7 @@
 import { tick } from 'svelte';
 import { isComplete, signSlotKinds, replaceSignMarkers, changeableSignKinds, replaceChangeableSigns, replaceSignedImages, replaceStampImages, type SignKind } from './markers';
 import { replaceFieldMarkers, validateInput, scanFields, setFieldInMarkdown, changeableValues, applyChangeableValues, type FieldMarker } from './fields';
-import { fieldStore, fieldView } from '../hyperbook-db';
+import { deletePage, fieldStore, fieldView, insertPage, pageOfLine } from '../hyperbook-db';
 
 // Who may sign which slot, and how: sign() returns the new Markdown (the server has already saved it).
 // `changeable`: a {{MarkdownAIverify}} slot (signed again any number of times); `fields`: the changeable field values, saved with the signature.
@@ -18,12 +18,16 @@ export type VerifySigner = {
     canFill?: () => boolean;
     fill?: (index: number, value: string | boolean) => Promise<string>;
     fillChangeable?: (index: number, value: string | boolean) => Promise<string>;
+    /** Adds a page after / deletes page `page` (1 = the first) on the server; without it the change stays in the Markdown on screen */
+    editPage?: (action: 'new' | 'delete', page: number) => Promise<string>;
 };
 
 export type VerifyHost = {
     markdown: string;
     signer?: VerifySigner;
     onMarkdownChange?: (markdown: string) => void;
+    /** True in a Book: its New / Delete page buttons work (in a Card they are shown disabled) */
+    pages?: boolean;
 };
 
 const ROOT = '.verify-root';
@@ -57,6 +61,8 @@ export class VerifyView {
     // Changeable fields stay live: each change is saved (by the server, or by the host from the Markdown on screen) and again with a signature.
     fieldsLive = $derived(!!this.#signer()?.fill && !!this.#signer()?.canFill?.() && !isComplete(this.markdown));
     changeableLive = $derived(!!this.#host().onMarkdownChange && !!this.#signer()?.canFill?.());
+    // Page buttons work where changeable fields do, in a Book; a host that saves fields on the server must save pages there too
+    pagesLive = $derived(!!this.#host().pages && this.changeableLive && (!this.#signer()?.fillChangeable || !!this.#signer()?.editPage));
 
     // Changes are saved one after another, so a slower answer never overwrites a newer one
     #changeableQueue: Promise<void> = Promise.resolve();
@@ -220,7 +226,36 @@ export class VerifyView {
         a.click();
     }
 
+    /** New: a page right after `page`; Delete: page `page`, once the user says OK */
+    async editPage(action: 'new' | 'delete', page: number) {
+        if (!page) return;
+        if (action === 'delete' && !confirm('Delete this page? This cannot be undone.')) return;
+        // Changes still being saved go first, so the page change is made on top of them
+        await this.#changeableQueue;
+        const signer = this.#signer();
+        try {
+            let next: string;
+            if (signer?.editPage) next = await signer.editPage(action, page);
+            else {
+                const done = action === 'new' ? insertPage(this.markdown, page) : deletePage(this.markdown, page);
+                if (!done.ok) throw new Error(done.error);
+                next = done.markdown;
+            }
+            this.#emit(next);
+        } catch (err) {
+            console.error('Changing the page failed:', err);
+            alert(err instanceof Error ? err.message : action === 'new' ? 'Could not add the page.' : 'Could not delete the page.');
+        }
+    }
+
     handleBodyClick = (e: MouseEvent) => {
+        const pageButton = (e.target as HTMLElement | null)?.closest?.('.field-page') as HTMLButtonElement | null;
+        if (pageButton) {
+            const field = scanFields(this.view)[Number(pageButton.dataset.field)];
+            if (!field?.page || !this.pagesLive) return;
+            this.editPage(field.page, pageOfLine(this.view, field.line));
+            return;
+        }
         const mail = (e.target as HTMLElement | null)?.closest?.('.field-mailto') as HTMLButtonElement | null;
         if (mail) {
             const slotEl = mail.closest('.field-slot') as HTMLElement | null;
@@ -273,6 +308,10 @@ export class VerifyView {
         const off = this.changeableLive ? '' : ' disabled';
         const n = field.index;
         const slot = (inner: string) => `<span class="field-slot" data-field="${n}" data-changeable="1">${inner}</span>`;
+        if (field.page) {
+            const label = field.page === 'new' ? 'New' : 'Delete';
+            return `<button type="button" class="field-page" data-field="${n}" data-page="${field.page}"${this.pagesLive ? '' : ' disabled'}>${label}</button>`;
+        }
         // Mailto changes nothing, so anyone can use it at any time
         if (field.kind === 'button') return `<button type="button" class="field-mailto" data-field="${n}">Mailto</button>`;
         if (field.kind === 'slider') return slot(this.#sliderHtml(field, off));

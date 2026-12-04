@@ -34,7 +34,7 @@
     } = $props();
 
     // Fields, signature slots and what happens when they are used: shared with Card
-    const verify = new VerifyView(() => ({ markdown, signer, onMarkdownChange }));
+    const verify = new VerifyView(() => ({ markdown, signer, onMarkdownChange, pages: true }));
     let hasVerify = $derived(isVerifyDocument(markdown || ''));
 
     // Iframe postMessage connection states

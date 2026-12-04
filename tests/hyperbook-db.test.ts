@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addPage, dbPages, deletePage, fieldStore, fieldView, parseFieldSelector, searchPages, updateField, updatePage } from '../src/lib/hyperbook-db.ts';
+import { addPage, dbPages, deletePage, fieldStore, fieldView, insertPage, pageOfLine, parseFieldSelector, searchPages, updateField, updatePage } from '../src/lib/hyperbook-db.ts';
 import { scanFields, setFieldInMarkdown } from '../src/lib/signature/fields.ts';
 
 const TEMPLATE = `---
@@ -127,4 +127,59 @@ test('a card is found from the Referer on the same host', async () => {
     assert.equal(refererCard(null, api), null);
     const www = new URL('https://www.example.org/hyperbook/b/db');
     assert.equal(refererCard('https://www.example.org/workspace?mode=card&id=abc-1', www), 'abc-1');
+});
+
+const FREE_PAGES = `---
+title: Notes
+play_mode: book
+---
+
+# One
+
+{{MarkdownAIbutton:new}} {{MarkdownAIbutton:delete}}
+
+***
+
+# Two
+
+{{MarkdownAIbutton:new}} {{MarkdownAIbutton:delete}}
+`;
+
+test('page buttons: their page is found by line, New adds a page right after it with the buttons, Delete removes it', () => {
+    const buttons = scanFields(FREE_PAGES).filter((f) => f.page);
+    assert.deepEqual(buttons.map((f) => [f.page, pageOfLine(FREE_PAGES, f.line)]), [['new', 1], ['delete', 1], ['new', 2], ['delete', 2]]);
+    const added = insertPage(FREE_PAGES, 1);
+    assert.ok(added.ok);
+    if (!added.ok) return;
+    assert.equal(added.page, 2);
+    assert.deepEqual(dbPages(added.markdown), ['# One\n\n{{MarkdownAIbutton:new}} {{MarkdownAIbutton:delete}}', '{{MarkdownAIbutton:new}} {{MarkdownAIbutton:delete}}', '# Two\n\n{{MarkdownAIbutton:new}} {{MarkdownAIbutton:delete}}']);
+    const removed = deletePage(added.markdown, 2);
+    assert.ok(removed.ok);
+    if (removed.ok) assert.deepEqual(dbPages(removed.markdown), dbPages(FREE_PAGES));
+    assert.equal(insertPage(FREE_PAGES, 3).ok, false);
+});
+
+test('page buttons in a template: New adds page 1 fields with no values, shown with the buttons', () => {
+    const md = `---
+play_mode: book
+db_mode: template
+---
+Name: {{MarkdownAIinput}}
+
+{{MarkdownAIbutton:new}} {{MarkdownAIbutton:delete}}
+
+***
+
+{{MarkdownAIinput=Taro}}
+`;
+    const added = insertPage(md, 1);
+    assert.ok(added.ok);
+    if (!added.ok) return;
+    const pages = dbPages(added.markdown);
+    assert.equal(pages.length, 3);
+    assert.equal(pages[1], 'Name: {{MarkdownAIinput}}\n\n{{MarkdownAIbutton:new}} {{MarkdownAIbutton:delete}}');
+    assert.match(pages[2], /\{\{MarkdownAIinput=Taro\}\}/);
+    const view = fieldView(added.markdown);
+    assert.deepEqual(scanFields(view).filter((f) => f.page === 'delete').map((f) => pageOfLine(view, f.line)), [1, 2, 3]);
+    assert.equal(deletePage(added.markdown, 1).ok, false);
 });

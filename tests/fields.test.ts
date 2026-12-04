@@ -151,3 +151,10 @@ test('a system book (Biography, Call history) quoting markers is never a templat
     assert.equal(isVerifyDocument(md), false);
     assert.equal(isTemplate(md.replace('special_book_key: call_history\n', '')), true);
 });
+
+test('page buttons: New / Delete have no Confirm version and no value', () => {
+    const fields = scanFields('{{MarkdownAIbutton:new}} {{MarkdownAIbutton:delete}} {{MarkdownAIbuttonConfirm:new}} {{MarkdownAIbutton:new=x}} {{MarkdownAIbutton:other}}');
+    assert.deepEqual(fields.map((f) => [f.kind, f.page, f.confirm]), [['button', 'new', false], ['button', 'delete', false]]);
+    assert.equal(fields[0].changeable, undefined);
+    assert.equal(setFieldInMarkdown('{{MarkdownAIbutton:new}}', 0, 'x'), null);
+});

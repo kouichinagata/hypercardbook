@@ -16,6 +16,8 @@
 //   button   {{MarkdownAIbutton:mailto}} / {{MarkdownAIbutton:mailto:taro@example.com,hanako@example.com}}: opens the mail app
 //            (to those addresses) with the whole Markdown as the body, any number of times (no value). The Confirm version can be
 //            sent once, and is then replaced with "Sent by email to taro@example.com on 2026/11/22 10:30 (UTC+09:00)".
+//            {{MarkdownAIbutton:new}} / {{MarkdownAIbutton:delete}}: in a HyperBook, adds a page right after the button's page /
+//            deletes the button's page (after a confirmation). No Confirm version, no value.
 export type FieldKind = 'input' | 'check' | 'radio' | 'slider' | 'select' | 'button';
 export type InputSpec = { type: 'text' | 'digits'; length: number | null; fixed: boolean } | { type: 'date' } | { type: 'time' } | { type: 'textarea' };
 export type FieldValue = string | boolean;
@@ -40,6 +42,8 @@ export type FieldMarker = {
     selected?: number;
     /** Button only: the addresses to send to (none: the mail app opens with no address) */
     mailto?: string[];
+    /** Button only: a HyperBook page button (adds a page after its page / deletes its page) */
+    page?: 'new' | 'delete';
     /** Changeable fields only: the order among the changeable fields */
     changeable?: number;
     /** Radio only: the first field index of its group, and whether it is the last one of the group */
@@ -115,11 +119,18 @@ export function scanFields(markdown: string): FieldMarker[] {
                     field.value = String(Math.min(range.max, Math.max(range.min, v)));
                     delete field.saved;
                 } else if (kind === 'button') {
-                    const to = arg?.match(/^mailto(?::(.+))?$/);
-                    if (!to || saved !== undefined) continue;
-                    const addresses = to[1] ? to[1].split(',') : [];
-                    if (!addresses.every((a) => EMAIL.test(a))) continue;
-                    field.mailto = addresses;
+                    if (saved !== undefined) continue;
+                    if (arg === 'new' || arg === 'delete') {
+                        // Page buttons change the book, not a value: there is no Confirm version
+                        if (confirm) continue;
+                        field.page = arg;
+                    } else {
+                        const to = arg?.match(/^mailto(?::(.+))?$/);
+                        if (!to) continue;
+                        const addresses = to[1] ? to[1].split(',') : [];
+                        if (!addresses.every((a) => EMAIL.test(a))) continue;
+                        field.mailto = addresses;
+                    }
                 } else if (kind === 'input') {
                     const spec = inputSpecOf(arg);
                     if (!spec) continue;

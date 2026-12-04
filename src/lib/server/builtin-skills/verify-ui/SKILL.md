@@ -46,6 +46,7 @@ Comments: {{MarkdownAIinput:textarea}}
 | `{{MarkdownAIslider:0,100}}` | 最小〜最大の整数 |
 | `{{MarkdownAIselect}}` + Markdown のリスト + `{{/MarkdownAIselect}}` | 選択肢 |
 | `{{MarkdownAIbutton:mailto}}` / `{{MarkdownAIbutton:mailto:a@example.com,b@example.com}}` | Card の内容を本文にしてメールアプリを開くボタン |
+| `{{MarkdownAIbutton:new}}` / `{{MarkdownAIbutton:delete}}` | HyperBook 専用。そのページの次に新しいページを追加するボタン / 確認のあとそのページを削除するボタン（Card では押せません） |
 | `{{MarkdownAIverify}}` / `{{myMarkdownAIverify}}` / `{{your MarkdownAIverify}}` | 手書きサイン（だれでも / 作った本人 / 相手）。何度でも書き直せます |
 
 - これらは何度でも書き換えられ、変えるたびに Card に保存されます。

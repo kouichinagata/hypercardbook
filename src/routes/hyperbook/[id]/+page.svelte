@@ -50,7 +50,19 @@
         canFill: () => true,
         // Changeable fields are saved on the server each time they change (this page has no editor to keep them)
         fillChangeable: (index: number, value: string | boolean) => fillField(index, value),
-        fill: (index: number, value: string | boolean) => fillField(index, value)
+        fill: (index: number, value: string | boolean) => fillField(index, value),
+        // New / Delete page buttons are saved on the server too
+        editPage: async (action: 'new' | 'delete', page: number) => {
+            const res = await fetch(signUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(data.shareTicket ? { 'x-paperobo-share': data.shareTicket } : {}) },
+                body: JSON.stringify({ pageAction: action, page })
+            });
+            const out = await res.json();
+            if (!res.ok) throw new Error(out.error || (action === 'new' ? 'Could not add the page.' : 'Could not delete the page.'));
+            version = out.version;
+            return out.markdown as string;
+        }
     };
 
     async function fillField(index: number, value: string | boolean) {

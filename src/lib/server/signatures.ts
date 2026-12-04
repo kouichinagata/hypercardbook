@@ -6,7 +6,8 @@ import { env as publicEnv } from '$env/dynamic/public';
 import { changeableSignKinds, guestMaySign, nextStampSlot, signChangeableInMarkdown, signSlotInMarkdown, signSlotKinds, stampSlotInMarkdown, type SignKind } from '../signature/markers.ts';
 import { applyChangeableValues, hasConfirmFields, scanFields, setFieldInMarkdown } from '../signature/fields.ts';
 import { isValidSignatureSvg } from '../signature/signature-svg.ts';
-import { fieldStore, fieldView } from '../hyperbook-db.ts';
+import { deletePage, fieldStore, fieldView, insertPage, pageOfLine } from '../hyperbook-db.ts';
+import { isCardMarkdown } from '../play-mode.ts';
 import { isValidStampSvg } from '../signature/stamp-svg.ts';
 import { isComplete, recordCompletion } from './markdown-verify.ts';
 import { copySignedContractToSigners } from './contracts.ts';
@@ -157,6 +158,40 @@ export async function applyField(
         .maybeSingle();
     if (!saved) return { ok: false, status: 404, error: 'Document not found.' };
     return { ok: true, markdown: after, version: saved.version };
+}
+
+/**
+ * A HyperBook page button: `new` adds a page right after page `page`, `delete` deletes page `page` (1 = the first).
+ * Only a page that shows that button can be changed, as on screen. Anyone who may fill the changeable fields may use it.
+ */
+export async function applyPageAction(
+    admin: SupabaseClient,
+    input: { bookId: string; action: unknown; page: unknown; actor: SignActor }
+): Promise<SignOutcome> {
+    const { bookId, action, page, actor } = input;
+    if ((action !== 'new' && action !== 'delete') || !Number.isInteger(page)) return { ok: false, status: 400, error: 'Invalid request.' };
+
+    const { data: book } = await admin.from('books').select('id, user_id, markdown_content, version').eq('id', bookId).maybeSingle();
+    if (!book) return { ok: false, status: 404, error: 'Document not found.' };
+    if (actor.type === 'owner' && actor.userId !== book.user_id) return { ok: false, status: 403, error: 'Not your document.' };
+
+    const before: string = book.markdown_content || '';
+    if (isCardMarkdown(before)) return { ok: false, status: 400, error: 'This document is not a HyperBook.' };
+    const view = fieldView(before);
+    if (!scanFields(view).some((f) => f.page === action && pageOfLine(view, f.line) === page)) {
+        return { ok: false, status: 400, error: 'That page has no such button.' };
+    }
+    const done = action === 'new' ? insertPage(before, page as number) : deletePage(before, page as number);
+    if (!done.ok) return { ok: false, status: done.status, error: done.error };
+
+    const { data: saved } = await admin
+        .from('books')
+        .update({ markdown_content: done.markdown, version: book.version + 1 })
+        .eq('id', book.id)
+        .select('version')
+        .maybeSingle();
+    if (!saved) return { ok: false, status: 404, error: 'Document not found.' };
+    return { ok: true, markdown: done.markdown, version: saved.version };
 }
 
 export type StampMode = 'stamp' | 'both';

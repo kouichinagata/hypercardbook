@@ -253,6 +253,47 @@ export function addPage(markdown: string, body: string): DbResult {
     return { ok: true, markdown: join(s), page: pages.length + 1 };
 }
 
+/** The page (1 = the first, numbered as dbPages does) holding the given line of the Markdown (counted from 0); 0 when none */
+export function pageOfLine(markdown: string, line: number): number {
+    const s = split(markdown);
+    const pages = pageIndexes(s, isTemplateDb(markdown));
+    let at = s.head.split('\n').length - 1;
+    for (let i = 0; i < s.raw.length; i++) {
+        const end = at + s.raw[i].split('\n').length;
+        if (line < end) return pages.indexOf(i) + 1;
+        // The separator line comes after the piece
+        at = end + 1;
+    }
+    return 0;
+}
+
+/**
+ * A new page right after page `after` (the New button of a HyperBook): in a template, page 1's fields with no values;
+ * in free layout, the lines of page `after` that hold its New / Delete buttons, so the new page can be added to and deleted too.
+ */
+export function insertPage(markdown: string, after: number): DbResult {
+    const template = isTemplateDb(markdown);
+    const s = split(markdown);
+    const pages = pageIndexes(s, template);
+    const at = Number.isInteger(after) && after >= 1 ? pages[after - 1] : undefined;
+    if (at === undefined) return fail(404, 'No such page.');
+    let body: string;
+    if (template) {
+        const layout = layoutOf(s.raw[pages[0]]);
+        if (!layout) return fail(400, 'Page 1 has no fields.');
+        body = storePage(layout).trim();
+    } else {
+        const page = s.raw[at];
+        const lines = page.split('\n');
+        const picked = [...new Set(scanFields(page).filter((f) => f.page).map((f) => f.line))].sort((x, y) => x - y);
+        body = picked.map((n) => lines[n]).join('\n').trim();
+    }
+    if (!body) return fail(400, 'The new page would be empty.');
+    s.raw.splice(at + 1, 0, `\n${body}\n`);
+    s.seps.splice(at, 0, '***');
+    return { ok: true, markdown: join(s), page: after + 1 };
+}
+
 export function deletePage(markdown: string, page: number): DbResult {
     const template = isTemplateDb(markdown);
     const s = split(markdown);
