@@ -33,6 +33,7 @@ description: "MarkdownAI Verify で、署名して確定する契約書・証明
 | `{{MarkdownAIradioConfirm}}`（続けて書いた行が1グループ） | ◉（選んだもの）/ ○ |
 | `{{MarkdownAIsliderConfirm:1,10}}` | 数字 |
 | `{{MarkdownAIselectConfirm}}` + Markdown のリスト + `{{/MarkdownAIselectConfirm}}` | 選んだ項目 |
+| `{{MarkdownAIimgConfirm}}` | アップロードした画像（`![](https://…/photo.png)`） |
 | `{{MarkdownAIbuttonConfirm:mailto:a@example.com}}` | 「Sent by email to … on …」 |
 
 何度でも書き換えられる入力欄（`Confirm` なし）も混ぜられます。書き方は `verify-ui` Skill と同じです。

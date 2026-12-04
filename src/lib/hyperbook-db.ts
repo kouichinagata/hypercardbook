@@ -61,7 +61,7 @@ function pageIndexes(s: Split, template: boolean): number[] {
 
 const argOf = (raw: string) => raw.match(/^\{\{\s*MarkdownAI[a-z]+(?:Confirm)?\s*:\s*([^\s{}=]+)/)?.[1];
 
-/** Fields are matched by kind and input format: input / input:date / input:XXX / check / radio / slider:0,100 / select. A button keeps nothing. */
+/** Fields are matched by kind and input format: input / input:date / input:XXX / check / radio / slider:0,100 / select / img. A button keeps nothing. */
 export function fieldKey(f: FieldMarker): string | null {
     if (f.confirm || f.kind === 'button') return null;
     if (f.kind === 'input') {
@@ -189,7 +189,7 @@ export function searchPages(markdown: string, keyword: string): { page: number; 
 
 /** The value a field in a request body holds; undefined when it says nothing (an unselected radio or select) */
 function bodyValue(f: FieldMarker): FieldValue | undefined {
-    if (f.kind === 'input' || f.kind === 'slider') return f.value ?? '';
+    if (f.kind === 'input' || f.kind === 'slider' || f.kind === 'img') return f.value ?? '';
     if (f.kind === 'select') return f.selected! >= 0 ? String(f.selected) : undefined;
     if (f.kind === 'radio') return f.checked ? true : undefined;
     return f.checked;
@@ -322,9 +322,9 @@ export function updatePage(markdown: string, page: number, body: string): DbResu
     return withPage(markdown, view, at, filled.text);
 }
 
-/** `input(2)` / `input:date(1)` / `check(1)` / `slider:0,100(1)` …: a field of a page by kind, input format and order */
+/** `input(2)` / `input:date(1)` / `check(1)` / `slider:0,100(1)` / `img(1)` …: a field of a page by kind, input format and order */
 export function parseFieldSelector(selector: string): { key: string; n: number } | null {
-    const m = selector.match(/^(input|check|radio|slider|select)(?::([^()\s]+))?\((\d+)\)$/);
+    const m = selector.match(/^(input|check|radio|slider|select|img)(?::([^()\s]+))?\((\d+)\)$/);
     if (!m || Number(m[3]) < 1) return null;
     if (m[2] && m[1] !== 'input' && m[1] !== 'slider') return null;
     return { key: m[2] ? `${m[1]}:${m[2]}` : m[1], n: Number(m[3]) };

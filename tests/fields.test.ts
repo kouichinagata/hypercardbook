@@ -158,3 +158,27 @@ test('page buttons: New / Delete have no Confirm version and no value', () => {
     assert.equal(fields[0].changeable, undefined);
     assert.equal(setFieldInMarkdown('{{MarkdownAIbutton:new}}', 0, 'x'), null);
 });
+
+test('img: a changeable image keeps its URL, can be removed, and Confirm makes a Markdown image', () => {
+    const url = 'https://example.com/photo.png';
+    const [field] = scanFields('Photo: {{MarkdownAIimg}}');
+    assert.equal(field.kind, 'img');
+    assert.equal(field.value, '');
+    const set = setFieldInMarkdown('Photo: {{MarkdownAIimg}}', 0, url);
+    assert.equal(set, `Photo: {{MarkdownAIimg=${url}}}`);
+    assert.equal(scanFields(set!)[0].value, url);
+    assert.equal(setFieldInMarkdown(set!, 0, ''), 'Photo: {{MarkdownAIimg}}');
+    assert.equal(setFieldInMarkdown('{{MarkdownAIimgConfirm}}', 0, url), `![](${url})`);
+    // A URL that would break the Markdown, or is not http(s), does not fit
+    for (const bad of ['javascript:alert(1)', 'https://x.com/a b.png', 'https://x.com/a).png', 'https://x.com/a|b.png', 'https://x.com/}}']) {
+        assert.equal(setFieldInMarkdown('{{MarkdownAIimg}}', 0, bad), null, bad);
+    }
+    assert.equal(setFieldInMarkdown('{{MarkdownAIimgConfirm}}', 0, ''), null);
+    // No argument, and a Confirm image has no value
+    assert.equal(scanFields('{{MarkdownAIimg:x}} {{MarkdownAIimgConfirm=https://example.com/a.png}}').length, 0);
+});
+
+test('img in a table cell keeps the table', () => {
+    const md = '| Name | Photo |\n|---|---|\n| Taro | {{MarkdownAIimg}} |';
+    assert.equal(setFieldInMarkdown(md, 0, 'https://example.com/p.webp'), '| Name | Photo |\n|---|---|\n| Taro | {{MarkdownAIimg=https://example.com/p.webp}} |');
+});

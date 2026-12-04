@@ -39,6 +39,7 @@
     import { env } from '$env/dynamic/public';
     import { splitStatusStream } from '$lib/status-marker';
     import { lineDiff } from '$lib/markdown-edit';
+    import { compressImage } from '$lib/image-compress';
 
     // Initialize Supabase browser client for image uploads
     const supabase = createBrowserClient(
@@ -390,44 +391,6 @@
     });
     let fileInputEl = $state<HTMLInputElement | null>(null);
 
-    function compressImage(file: File): Promise<Blob> {
-        return new Promise((resolve, reject) => {
-            const img = new Image();
-            img.src = URL.createObjectURL(file);
-            img.onload = () => {
-                const canvas = document.createElement('canvas');
-                const ctx = canvas.getContext('2d');
-                if (!ctx) {
-                    reject(new Error('Canvas context not available'));
-                    return;
-                }
-                const maxDim = 1200;
-                let width = img.width;
-                let height = img.height;
-                if (width > maxDim || height > maxDim) {
-                    if (width > height) {
-                        height = Math.round((height * maxDim) / width);
-                        width = maxDim;
-                    } else {
-                        width = Math.round((width * maxDim) / height);
-                        height = maxDim;
-                    }
-                }
-                canvas.width = width;
-                canvas.height = height;
-                ctx.drawImage(img, 0, 0, width, height);
-                canvas.toBlob((blob) => {
-                    if (blob) {
-                        resolve(blob);
-                    } else {
-                        reject(new Error('Canvas toBlob failed'));
-                    }
-                }, 'image/webp', 0.82);
-            };
-            img.onerror = () => reject(new Error('Failed to load image for compression'));
-        });
-    }
-
     async function processAndUploadImage(file: File): Promise<string> {
         const compressedBlob = await compressImage(file);
         const sessionUser = data.session?.user;
@@ -490,6 +453,8 @@
             return out.markdown as string;
         },
         canFill: () => !!data.session?.user && !!bookUuid,
+        // {{MarkdownAIimg}} fields use the workspace's own image upload
+        uploadImage: (file: File) => processAndUploadImage(file),
         fill: async (index: number, value: string | boolean) => {
             await flushAutoSave();
             const res = await fetch('/api/sign', {

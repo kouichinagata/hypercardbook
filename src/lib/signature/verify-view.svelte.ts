@@ -4,7 +4,7 @@
 // Fields and slots are numbered on fieldView(markdown), as the server does (a HyperBook template shows page 1's fields on every page).
 import { tick } from 'svelte';
 import { isComplete, signSlotKinds, replaceSignMarkers, changeableSignKinds, replaceChangeableSigns, replaceSignedImages, replaceStampImages, type SignKind } from './markers';
-import { replaceFieldMarkers, validateInput, scanFields, setFieldInMarkdown, changeableValues, applyChangeableValues, type FieldMarker } from './fields';
+import { replaceFieldMarkers, validateInput, scanFields, setFieldInMarkdown, changeableValues, applyChangeableValues, isImageUrl, type FieldMarker } from './fields';
 import { deletePage, fieldStore, fieldView, insertPage, pageOfLine } from '../hyperbook-db';
 
 // Who may sign which slot, and how: sign() returns the new Markdown (the server has already saved it).
@@ -20,6 +20,8 @@ export type VerifySigner = {
     fillChangeable?: (index: number, value: string | boolean) => Promise<string>;
     /** Adds a page after / deletes page `page` (1 = the first) on the server; without it the change stays in the Markdown on screen */
     editPage?: (action: 'new' | 'delete', page: number) => Promise<string>;
+    /** Uploads an image for a {{MarkdownAIimg}} field and returns its URL; without it image fields cannot be used */
+    uploadImage?: (file: File) => Promise<string>;
 };
 
 export type VerifyHost = {
@@ -52,6 +54,11 @@ export class VerifyView {
     signingSlot = $state<number | null>(null);
     signingChangeable = $state(false);
     signErrorSlots = $state<number[]>([]);
+
+    // {{MarkdownAIimgConfirm}}: an uploaded image waits here, by field number, until its Confirm button is pressed
+    pendingImages = $state<Record<number, string>>({});
+    // The image field being uploaded (its buttons wait meanwhile)
+    uploadingField = $state<number | null>(null);
 
     markdown = $derived(this.#hostMarkdown());
     view = $derived(fieldView(this.markdown));
@@ -149,7 +156,38 @@ export class VerifyView {
         }
     };
 
+    /** Upload the image picked for an image field: a changeable one keeps its URL at once, a Confirm one waits for Confirm */
+    async uploadImage(box: HTMLInputElement) {
+        const file = box.files?.[0];
+        box.value = '';
+        const index = Number((box.closest('.field-slot') as HTMLElement | null)?.dataset.field);
+        const field = scanFields(this.view)[index];
+        const signer = this.#signer();
+        if (!file || field?.kind !== 'img' || !signer?.uploadImage || !this.#imgLive(field)) return;
+        if (!file.type.startsWith('image/')) {
+            alert('Choose an image file.');
+            return;
+        }
+        this.uploadingField = index;
+        try {
+            const url = await signer.uploadImage(file);
+            if (!isImageUrl(url)) throw new Error('Could not upload the image.');
+            if (field.confirm) this.pendingImages = { ...this.pendingImages, [index]: url };
+            else this.keepChangeable(index, url);
+        } catch (err) {
+            console.error('Uploading the image failed:', err);
+            alert(err instanceof Error ? err.message : 'Could not upload the image.');
+        } finally {
+            this.uploadingField = null;
+        }
+    }
+
     handleBodyChange = (e: Event) => {
+        const picked = e.target as HTMLInputElement | null;
+        if (picked?.classList?.contains('field-img-file')) {
+            this.uploadImage(picked);
+            return;
+        }
         const box = e.target as HTMLInputElement | HTMLTextAreaElement | null;
         const slotEl = box?.closest?.('.field-slot[data-changeable]') as HTMLElement | null;
         if (!box || !slotEl || !this.changeableLive) return;
@@ -177,6 +215,15 @@ export class VerifyView {
             const saved = await this.#signer()!.fill!(index, value);
             // The server's copy does not have the changeable values still on screen: keep them
             const kept = applyChangeableValues(fieldView(saved), changeableValues(view));
+            // A confirmed field is gone: images waiting after it move up by the fields that went
+            const gone = scanFields(view).length - scanFields(fieldView(saved)).length;
+            const pending: Record<number, string> = {};
+            for (const [key, url] of Object.entries(this.pendingImages)) {
+                const n = Number(key);
+                if (n < index) pending[n] = url;
+                else if (n > index) pending[n - gone] = url;
+            }
+            this.pendingImages = pending;
             this.#emit(kept === null ? saved : this.#store(kept, saved));
         } catch (err) {
             console.error('Saving the field failed:', err);
@@ -188,6 +235,15 @@ export class VerifyView {
         const index = Number(slotEl.dataset.field);
         const field = scanFields(this.view)[index];
         if (!field) return;
+        if (field.kind === 'img') {
+            const url = this.pendingImages[index];
+            if (!url) {
+                alert('Upload an image.');
+                return;
+            }
+            this.saveField(index, url);
+            return;
+        }
         if (field.kind === 'check') {
             this.saveField(index, (slotEl.querySelector('input') as HTMLInputElement).checked);
         } else if (field.kind === 'slider') {
@@ -233,6 +289,8 @@ export class VerifyView {
         // Changes still being saved go first, so the page change is made on top of them
         await this.#changeableQueue;
         const signer = this.#signer();
+        // Field numbers change with the pages
+        this.pendingImages = {};
         try {
             let next: string;
             if (signer?.editPage) next = await signer.editPage(action, page);
@@ -249,6 +307,16 @@ export class VerifyView {
     }
 
     handleBodyClick = (e: MouseEvent) => {
+        const imgButton = (e.target as HTMLElement | null)?.closest?.('.field-img-upload, .field-img-remove') as HTMLButtonElement | null;
+        if (imgButton) {
+            const slotEl = imgButton.closest('.field-slot') as HTMLElement | null;
+            const index = Number(slotEl?.dataset.field);
+            const field = scanFields(this.view)[index];
+            if (field?.kind !== 'img' || !this.#imgLive(field) || this.uploadingField !== null) return;
+            if (imgButton.classList.contains('field-img-upload')) (slotEl!.querySelector('.field-img-file') as HTMLInputElement | null)?.click();
+            else this.keepChangeable(index, '');
+            return;
+        }
         const pageButton = (e.target as HTMLElement | null)?.closest?.('.field-page') as HTMLButtonElement | null;
         if (pageButton) {
             const field = scanFields(this.view)[Number(pageButton.dataset.field)];
@@ -304,6 +372,28 @@ export class VerifyView {
         return `<select class="field-input"${off}>${none}${options}</select>`;
     }
 
+    /** Whether an image field can be uploaded to now */
+    #imgLive(field: FieldMarker): boolean {
+        return !!this.#signer()?.uploadImage && (field.confirm ? this.fieldsLive : this.changeableLive);
+    }
+
+    /**
+     * An image field: an upload button, or the image as a plain Markdown image (so it looks like any other image)
+     * followed by Change and Remove (changeable) or Change and Confirm (a Confirm field's uploaded image)
+     */
+    #imgHtml(field: FieldMarker): string {
+        const n = field.index;
+        const off = this.#imgLive(field) && this.uploadingField === null ? '' : ' disabled';
+        const url = field.confirm ? this.pendingImages[n] ?? '' : field.value ?? '';
+        const file = `<input class="field-img-file" type="file" accept="image/*" hidden${off}>`;
+        const uploading = this.uploadingField === n;
+        if (!isImageUrl(url)) {
+            return `<span class="field-slot field-img" data-field="${n}">${file}<button type="button" class="field-img-upload"${off}>${uploading ? 'Uploading…' : 'Upload image'}</button></span>`;
+        }
+        const last = field.confirm ? `<button type="button" class="field-ok"${off}>Confirm</button>` : `<button type="button" class="field-img-remove"${off}>Remove</button>`;
+        return `![](${url})<span class="field-slot field-img" data-field="${n}">${file}<button type="button" class="field-img-upload"${off}>${uploading ? 'Uploading…' : 'Change'}</button>${last}</span>`;
+    }
+
     #renderChangeableField(field: FieldMarker): string {
         const off = this.changeableLive ? '' : ' disabled';
         const n = field.index;
@@ -314,6 +404,7 @@ export class VerifyView {
         }
         // Mailto changes nothing, so anyone can use it at any time
         if (field.kind === 'button') return `<button type="button" class="field-mailto" data-field="${n}">Mailto</button>`;
+        if (field.kind === 'img') return this.#imgHtml(field);
         if (field.kind === 'slider') return slot(this.#sliderHtml(field, off));
         if (field.kind === 'select') return slot(this.#selectHtml(field, off));
         if (field.kind === 'check') return slot(`<input class="field-toggle" type="checkbox"${field.checked ? ' checked' : ''}${off}>`);
@@ -340,6 +431,7 @@ export class VerifyView {
             return `<span class="field-slot" data-field="${n}"><input class="field-toggle" type="radio" name="field-group-${field.group}" data-field="${n}"${field.checked ? ' checked' : ''}${off}></span>${mark}`;
         }
         if (field.kind === 'button') return `<span class="field-slot" data-field="${n}"><button type="button" class="field-mailto"${off}>Mailto</button></span>`;
+        if (field.kind === 'img') return this.#imgHtml(field);
         const ok = `<button type="button" class="field-ok"${off}>Confirm</button>`;
         if (field.kind === 'slider') return `<span class="field-slot" data-field="${n}">${this.#sliderHtml(field, off)}${ok}</span>`;
         if (field.kind === 'select') return `<span class="field-slot" data-field="${n}">${this.#selectHtml(field, off)}${ok}</span>`;

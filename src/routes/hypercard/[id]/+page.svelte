@@ -5,6 +5,7 @@
     import { page } from '$app/state';
     import SignNavigator from '$lib/signature/SignNavigator.svelte';
     import { hasFields } from '$lib/signature/fields';
+    import { postFieldImage } from '$lib/image-compress';
     import { changeableSignKinds, hasSignMarkers } from '$lib/signature/markers';
 
     let { data } = $props();
@@ -44,7 +45,9 @@
         canFill: () => true,
         // Changeable fields are saved on the server each time they change (this page has no editor to keep them)
         fillChangeable: (index: number, value: string | boolean) => fillField(index, value),
-        fill: (index: number, value: string | boolean) => fillField(index, value)
+        fill: (index: number, value: string | boolean) => fillField(index, value),
+        // {{MarkdownAIimg}} images are kept in the owner's storage through the server
+        uploadImage: (file: File) => postFieldImage(signUrl, file, data.shareTicket ? { 'x-paperobo-share': data.shareTicket } : {})
     };
 
     async function fillField(index: number, value: string | boolean) {

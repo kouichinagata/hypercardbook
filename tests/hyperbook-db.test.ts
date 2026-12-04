@@ -183,3 +183,28 @@ Name: {{MarkdownAIinput}}
     assert.deepEqual(scanFields(view).filter((f) => f.page === 'delete').map((f) => pageOfLine(view, f.line)), [1, 2, 3]);
     assert.equal(deletePage(added.markdown, 1).ok, false);
 });
+
+test('img in a template DB: each page keeps its own image URL, and the HTTP API sets it with img(1)', () => {
+    const md = `---
+play_mode: book
+db_mode: template
+---
+Name: {{MarkdownAIinput}}
+
+Photo: {{MarkdownAIimg}}
+
+***
+
+{{MarkdownAIinput=Taro}}
+
+{{MarkdownAIimg=https://example.com/taro.png}}
+`;
+    assert.equal(dbPages(md)[1], 'Name: {{MarkdownAIinput=Taro}}\n\nPhoto: {{MarkdownAIimg=https://example.com/taro.png}}');
+    assert.deepEqual(parseFieldSelector('img(1)'), { key: 'img', n: 1 });
+    const updated = updateField(md, 2, 'img(1)', '{{MarkdownAIimg=https://example.com/new.png}}');
+    assert.ok(updated.ok);
+    if (updated.ok) assert.match(dbPages(updated.markdown)[1], /Photo: \{\{MarkdownAIimg=https:\/\/example\.com\/new\.png\}\}/);
+    const added = addPage(md, 'Name: {{MarkdownAIinput=Hanako}}\nPhoto: {{MarkdownAIimg=https://example.com/hanako.png}}');
+    assert.ok(added.ok);
+    if (added.ok) assert.match(dbPages(added.markdown)[2], /hanako\.png/);
+});

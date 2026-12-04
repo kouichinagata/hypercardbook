@@ -18,7 +18,9 @@
 //            sent once, and is then replaced with "Sent by email to taro@example.com on 2026/11/22 10:30 (UTC+09:00)".
 //            {{MarkdownAIbutton:new}} / {{MarkdownAIbutton:delete}}: in a HyperBook, adds a page right after the button's page /
 //            deletes the button's page (after a confirmation). No Confirm version, no value.
-export type FieldKind = 'input' | 'check' | 'radio' | 'slider' | 'select' | 'button';
+//   img      {{MarkdownAIimg}}: an image upload. The changeable version keeps the image's URL: {{MarkdownAIimg=https://…/photo.png}}.
+//            Confirm replaces {{MarkdownAIimgConfirm}} with a Markdown image: ![](https://…/photo.png).
+export type FieldKind = 'input' | 'check' | 'radio' | 'slider' | 'select' | 'button' | 'img';
 export type InputSpec = { type: 'text' | 'digits'; length: number | null; fixed: boolean } | { type: 'date' } | { type: 'time' } | { type: 'textarea' };
 export type FieldValue = string | boolean;
 
@@ -33,7 +35,7 @@ export type FieldMarker = {
     raw: string;
     checked: boolean;
     input?: InputSpec;
-    /** Changeable input: the saved text as the user typed it (a date as YYYY-MM-DD), '' when nothing is saved. Slider: the number */
+    /** Changeable input: the saved text as the user typed it (a date as YYYY-MM-DD), '' when nothing is saved. Slider: the number. Img: the image URL */
     value?: string;
     /** Slider only */
     range?: { min: number; max: number };
@@ -51,12 +53,14 @@ export type FieldMarker = {
     lastInGroup?: boolean;
 };
 
-const MARKER = /\{\{\s*MarkdownAI(input|check|radio|slider|button)(Confirm)?(?:\s*:\s*([^\s{}=]+))?(?:\s*=((?:(?!\}\})[^\r\n])*?))?\s*\}\}/g;
+const MARKER = /\{\{\s*MarkdownAI(input|check|radio|slider|button|img)(Confirm)?(?:\s*:\s*([^\s{}=]+))?(?:\s*=((?:(?!\}\})[^\r\n])*?))?\s*\}\}/g;
 // A select block: the opening marker, list items one per line, the closing marker of the same version
 const SELECT = /\{\{\s*MarkdownAIselect(Confirm)?\s*\}\}[ \t]*\r?\n((?:[ \t]*[-*+][ \t]+[^\r\n]*\r?\n)+)[ \t]*\{\{\s*\/MarkdownAIselect\1\s*\}\}/g;
 const SELECT_ITEM = /^([ \t]*[-*+][ \t]+)(.*?)(?:[ \t]*=[ \t]*x)?[ \t]*$/;
 const EMAIL = /^[A-Za-z0-9._+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+$/;
 const SENT_AT = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2} \(UTC[+-]\d{2}:\d{2}\)$/;
+// An image URL that cannot break the Markdown around it (an image link, a table cell, the marker)
+const IMG_URL = /^https?:\/\/[^\s()<>{}|"'\\]+$/;
 const CODE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g;
 
 export function inputSpecOf(arg: string | undefined): InputSpec | null {
@@ -131,6 +135,9 @@ export function scanFields(markdown: string): FieldMarker[] {
                         if (!addresses.every((a) => EMAIL.test(a))) continue;
                         field.mailto = addresses;
                     }
+                } else if (kind === 'img') {
+                    if (arg !== undefined) continue;
+                    if (!confirm) field.value = saved === undefined ? '' : saved.trim();
                 } else if (kind === 'input') {
                     const spec = inputSpecOf(arg);
                     if (!spec) continue;
@@ -195,6 +202,11 @@ export function hasConfirmFields(markdown: string): boolean {
     return scanFields(markdown).some((f) => f.confirm);
 }
 
+/** True for an image URL an img field can keep */
+export function isImageUrl(value: string): boolean {
+    return IMG_URL.test(value);
+}
+
 /** Returns an error message, or null when the value fits the field */
 export function validateInput(spec: InputSpec, value: string): string | null {
     if (spec.type === 'time') return /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? null : 'Pick a time.';
@@ -252,6 +264,7 @@ function inputToSaved(spec: InputSpec, value: string): string {
 function changeableMarker(field: FieldMarker, saved: string | null): string {
     const name = `MarkdownAI${field.kind}`;
     if (field.kind === 'slider') return `{{${name}:${field.range!.min},${field.range!.max}=${saved}}}`;
+    if (field.kind === 'img') return saved ? `{{${name}=${saved}}}` : `{{${name}}}`;
     if (field.kind === 'input') {
         const arg = field.raw.match(/:\s*([^\s{}=]+)/)?.[1];
         const head = arg ? `${name}:${arg}` : name;
@@ -296,6 +309,12 @@ export function setFieldInMarkdown(markdown: string, index: number, value: Field
                 return `${item[1]}${item[2]}${n === pick ? '=x' : ''}${l.endsWith('\r') ? '\r' : ''}`;
             }).join('\n'));
         }
+    } else if (target.kind === 'img') {
+        if (typeof value !== 'string') return null;
+        // Emptying a changeable image removes it; Confirm makes it a plain Markdown image
+        if (!target.confirm && value === '') replacements.set(index, changeableMarker(target, null));
+        else if (!IMG_URL.test(value)) return null;
+        else replacements.set(index, target.confirm ? `![](${value})` : changeableMarker(target, value));
     } else if (target.kind === 'input') {
         if (typeof value !== 'string') return null;
         // Emptying a changeable input clears its saved value
@@ -333,7 +352,7 @@ export function changeableValues(markdown: string): (FieldValue | null)[] {
 
 /** A changeable field's value: text for an input / slider / select (the item number), null when nothing is set; checked for a check box / radio */
 function currentValue(f: FieldMarker): FieldValue | null {
-    if (f.kind === 'input' || f.kind === 'slider') return f.value ? f.value : null;
+    if (f.kind === 'input' || f.kind === 'slider' || f.kind === 'img') return f.value ? f.value : null;
     if (f.kind === 'select') return f.selected! >= 0 ? String(f.selected) : null;
     return f.checked;
 }
@@ -353,7 +372,7 @@ export function applyChangeableValues(markdown: string, values: unknown): string
         const field = scanFields(out).find((f) => f.changeable === n)!;
         // Unchanged values are left as they are (a value written by hand need not fit the field)
         if (value === currentValue(field)) continue;
-        if (field.kind === 'input' || field.kind === 'slider' || field.kind === 'select') {
+        if (field.kind === 'input' || field.kind === 'slider' || field.kind === 'select' || field.kind === 'img') {
             if (value === null) continue;
             if (typeof value !== 'string') return null;
         } else if (typeof value !== 'boolean') return null;

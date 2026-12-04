@@ -46,6 +46,7 @@ Comments: {{MarkdownAIinput:textarea}}
 | `{{MarkdownAIslider:0,100}}` | 最小〜最大の整数 |
 | `{{MarkdownAIselect}}` + Markdown のリスト + `{{/MarkdownAIselect}}` | 選択肢 |
 | `{{MarkdownAIbutton:mailto}}` / `{{MarkdownAIbutton:mailto:a@example.com,b@example.com}}` | Card の内容を本文にしてメールアプリを開くボタン |
+| `{{MarkdownAIimg}}` | 画像。アップロードすると、その画像が通常の Markdown 画像と同じように表示され、変更・削除もできます（表の中でも使えます）。保存される値は画像の URL：`{{MarkdownAIimg=https://…/photo.png}}` |
 | `{{MarkdownAIbutton:new}}` / `{{MarkdownAIbutton:delete}}` | HyperBook 専用。そのページの次に新しいページを追加するボタン / 確認のあとそのページを削除するボタン（Card では押せません） |
 | `{{MarkdownAIverify}}` / `{{myMarkdownAIverify}}` / `{{your MarkdownAIverify}}` | 手書きサイン（だれでも / 作った本人 / 相手）。何度でも書き直せます |
 
