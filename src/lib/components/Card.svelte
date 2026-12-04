@@ -1,12 +1,11 @@
 <script lang="ts">
-    import { marked } from 'marked';
     import { onDestroy, onMount, tick } from 'svelte';
     import { browser } from '$app/environment';
     import './markdown-verify.css';
     import './verify-fields.css';
     import SignaturePad from '$lib/signature/SignaturePad.svelte';
     import { isVerifyDocument } from '$lib/signature/contract';
-    import { takeScripts } from '$lib/markdown-scripts';
+    import { cardStyles, renderCardHtml } from '$lib/card-html';
     import { VerifyView, type VerifySigner } from '$lib/signature/verify-view.svelte';
 
     let {
@@ -48,18 +47,7 @@
         return markdown.replace(/^---\s*[\s\S]*?\s*---/, '').trim();
     });
 
-    const styleBlockPattern = new RegExp('<' + 'style>([\\s\\S]*?)<' + '[\\/]style>', 'gi');
-
-    let cardLocalStyles = $derived.by(() => {
-        if (!markdown) return '';
-        const styleRegex = new RegExp(styleBlockPattern);
-        let match;
-        let styles = '';
-        while ((match = styleRegex.exec(markdown)) !== null) {
-            styles += match[1] + '\n';
-        }
-        return styles;
-    });
+    let cardLocalStyles = $derived(markdown ? cardStyles(markdown) : '');
 
     let cardUserStyles = $derived(cardLocalStyles);
 
@@ -120,6 +108,13 @@
         });
     }
 
+    function drawPendingDiagrams() {
+        const mermaid = (window as any).mermaid;
+        if (!mermaid) return;
+        const pending = [...document.querySelectorAll('.mermaid:not([data-processed="true"])')].filter((el) => el.getClientRects().length > 0);
+        if (pending.length > 0) mermaid.init(undefined, pending);
+    }
+
     onMount(() => {
         if (!browser) return;
 
@@ -129,11 +124,12 @@
                 theme: cardThemeColor === 'black' ? 'dark' : 'default',
             });
             // The body may have rendered before the script arrived, so draw the diagrams now
-            const pending = [...document.querySelectorAll('.mermaid:not([data-processed="true"])')].filter((el) => el.getClientRects().length > 0);
-            if (pending.length > 0) (window as any).mermaid.init(undefined, pending);
+            drawPendingDiagrams();
         }).catch((error) => {
             console.error('Mermaid script could not be loaded:', error);
         });
+        // A Card swapped in by htmx (see hooks.server.ts) may bring diagrams of its own
+        document.addEventListener('htmx:afterSwap', drawPendingDiagrams);
 
         const handleMessage = (event: MessageEvent) => {
             if (!event.data || typeof event.data !== 'object') return;
@@ -168,6 +164,7 @@
         
         return () => {
             window.removeEventListener('message', handleMessage);
+            document.removeEventListener('htmx:afterSwap', drawPendingDiagrams);
         };
     });
 
@@ -269,52 +266,8 @@
     // Templates and contracts get the business-document theme; an ordinary card (even with its own HTML form) does not
     let verifyDoc = $derived(isVerifyDocument(markdown));
 
-    let cardBodyHtml = $derived.by(() => {
-        if (!markdown) return '';
-        // Fields are numbered on the whole Markdown, as the server does
-        let cleanMd = verify.renderFields().replace(/^---\s*[\s\S]*?\s*---/, '').trim();
-        // Remove the whole line of a style block so no blank line is left inside an HTML block (it would end the block)
-        cleanMd = cleanMd.replace(new RegExp('^[ \\t]*<' + 'style>[\\s\\S]*?<' + '[\\/]style>[ \\t]*\\r?\\n?', 'gim'), '').replace(new RegExp(styleBlockPattern), '');
-        cleanMd = verify.renderSlots(cleanMd);
-        const taken = takeScripts(cleanMd);
-        cleanMd = taken.markdown;
-
-        let processed = cleanMd.split('\n').map(line => {
-            const trimmed = line.trim();
-            const videoMatch = trimmed.match(/^video:\s*(.*)/);
-            if (videoMatch) {
-                const videoUrl = videoMatch[1].trim();
-                return '<' + `div class="video-container"><iframe src="${getEmbedUrl(videoUrl)}" allowfullscreen></iframe></div>`;
-            }
-            return line;
-        }).join('\n');
-
-        // A Verify document spaces its blocks with CSS margins, not with injected <br>
-        if (!verifyDoc) processed = processed.replace(/\n{2,}/g, (match: string, offset: number, string: string) => {
-            if (((string.substring(0, offset).match(/^\s*(```|~~~)/gm) || []).length % 2) === 1 || /(```|~~~)$/.test(string.substring(0, offset).trimEnd())) return match;
-            const before = string.substring(0, offset).trimEnd();
-            const after = string.substring(offset + match.length).trimStart();
-            if (before.endsWith('>') || after.startsWith('<') || after === '') {
-                return match;
-            }
-            return '\n\n' + '<br>'.repeat(match.length - 1) + '\n\n';
-        });
-        
-        // Setup custom renderer for card mermaid support
-        const renderer = new marked.Renderer();
-        (renderer as any).code = function(code: any, lang: any) {
-            let codeText = typeof code === 'object' ? code.text : code;
-            let codeLang = typeof code === 'object' ? code.lang : lang;
-            if (codeLang === 'mermaid') {
-                return '<' + `div class="mermaid">${codeText}</div>`;
-            }
-            return '<' + `pre><code>${codeText}</code></pre>`;
-        };
-
-        let html = marked.parse(processed, { renderer, breaks: true }) as string;
-        html = html.replace(/src="books\//g, 'src="/books/') + taken.scripts;
-        return html;
-    });
+    // Fields are numbered on the whole Markdown, as the server does
+    let cardBodyHtml = $derived(markdown ? renderCardHtml(verify.renderFields(), { verifyDoc, slots: (md) => verify.renderSlots(md) }) : '');
 
     // Trigger mermaid rendering when card content updates
     $effect(() => {
@@ -345,32 +298,6 @@
         return trimmed;
     }
 
-    function getEmbedUrl(url: string): string {
-        if (!url) return '';
-        if (url.includes('tiktok.com')) {
-            const parts = url.split('/');
-            const videoId = parts[parts.length - 1].split('?')[0];
-            return `https://www.tiktok.com/embed/v2/${videoId}`;
-        }
-        if (url.includes('youtube.com') || url.includes('youtu.be')) {
-            let videoId = '';
-            if (url.includes('/shorts/')) {
-                videoId = url.split('/shorts/')[1].split('?')[0];
-            } else if (url.includes('v=')) {
-                videoId = url.split('v=')[1].split('&')[0];
-            } else if (url.includes('youtu.be/')) {
-                videoId = url.split('youtu.be/')[1].split('?')[0];
-            }
-            return `https://www.youtube.com/embed/${videoId}`;
-        }
-        if (url.includes('instagram.com/reel/') || url.includes('instagram.com/p/')) {
-            const keyword = url.includes('/reel/') ? '/reel/' : '/p/';
-            const parts = url.split(keyword);
-            const postId = parts[1].split('/')[0].split('?')[0];
-            return `https://www.instagram.com/${keyword === '/reel/' ? 'reel' : 'p'}/${postId}/embed`;
-        }
-        return url;
-    }
 
 
     let hasPublishedHtml = $state(false);

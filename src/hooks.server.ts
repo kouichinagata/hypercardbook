@@ -6,42 +6,78 @@ import { dev } from '$app/environment';
 import { contentOrigins, isMarkdownHost } from '$lib/content-origin';
 import { loadCardSource } from '$lib/server/card-source';
 import { stripFrontmatter } from '$lib/book-frontmatter';
+import { cardStyles, renderCardHtml } from '$lib/card-html';
+import { isVerifyDocument } from '$lib/signature/contract';
 
 // A Card loaded with <script src>, import or <link rel="stylesheet"> is served as its source, as JavaScript or CSS,
 // without its YAML front matter (slug, title, is_public... stay usable on such a Card).
 // The browser says how it loads a URL in Sec-Fetch-Dest; opened as a page, a Card is shown as before.
+// htmx (HX-Request) gets the Card body as an HTML fragment; hx-boost and history restore want the whole page, as before.
 const CARD_PATH = /^\/hypercard\/([^/]+)\/?$/;
 const CARD_SOURCE_TYPES: Record<string, string> = {
     script: 'text/javascript; charset=utf-8',
     style: 'text/css; charset=utf-8'
 };
+// The same Card URL answers with a page, its source or a fragment, so caches keep them apart
+const CARD_VARY = 'Sec-Fetch-Dest, HX-Request, HX-Boosted, HX-History-Restore-Request';
+
+function cardSourceKind(request: Request): 'script' | 'style' | 'fragment' | null {
+    const dest = request.headers.get('sec-fetch-dest') || '';
+    if (dest === 'script' || dest === 'style') return dest;
+    const htmx = request.headers.get('hx-request') === 'true';
+    if (htmx && request.headers.get('hx-boosted') !== 'true' && request.headers.get('hx-history-restore-request') !== 'true') return 'fragment';
+    return null;
+}
+
+/** An htmx fragment: the Card body as its own page shows it, with its <style> blocks; its scripts run when htmx swaps it in */
+function cardFragment(markdown: string): string | null {
+    // Fields and signatures work with the Card viewer only
+    if (isVerifyDocument(markdown)) return null;
+    const styles = cardStyles(markdown);
+    return (styles ? `<style>\n${styles}</style>\n` : '') + renderCardHtml(markdown);
+}
 
 async function cardSourceResponse(event: Parameters<Handle>[0]['event']): Promise<Response | null> {
     const match = CARD_PATH.exec(event.url.pathname);
-    const contentType = CARD_SOURCE_TYPES[event.request.headers.get('sec-fetch-dest') || ''];
-    if (!match || !contentType || (event.request.method !== 'GET' && event.request.method !== 'HEAD')) return null;
+    const kind = cardSourceKind(event.request);
+    if (!match || !kind || (event.request.method !== 'GET' && event.request.method !== 'HEAD')) return null;
     let id: string;
     try {
         id = decodeURIComponent(match[1]);
     } catch {
         return null;
     }
+    const plain = (status: number, text: string) =>
+        new Response(text, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', Vary: CARD_VARY } });
+    let source;
     try {
-        const { markdownContent, row } = await loadCardSource(id, event.url, event.locals.supabase, event.fetch);
-        const isPublic = !row || (row.is_public && !event.url.searchParams.has('paperobo_share'));
-        return new Response(event.request.method === 'HEAD' ? null : stripFrontmatter(markdownContent), {
-            headers: {
-                'Content-Type': contentType,
-                'X-Content-Type-Options': 'nosniff',
-                'Cache-Control': isPublic ? 'no-cache' : 'private, no-store',
-                Vary: 'Sec-Fetch-Dest',
-                ...(isPublic ? {} : { 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' })
-            }
-        });
+        source = await loadCardSource(id, event.url, event.locals.supabase, event.fetch);
     } catch {
-        // Not found or not allowed: the same 404 a script or stylesheet gets anywhere else
-        return new Response('Not found.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', Vary: 'Sec-Fetch-Dest' } });
+        // Not found or not allowed: the same 404 a script, stylesheet or fragment gets anywhere else
+        return plain(404, 'Not found.');
     }
+    const { markdownContent, row } = source;
+    let body: string;
+    let contentType: string;
+    if (kind === 'fragment') {
+        const fragment = cardFragment(markdownContent);
+        if (fragment === null) return plain(422, 'This document has fields or signatures. Open it as a Card instead.');
+        body = fragment;
+        contentType = 'text/html; charset=utf-8';
+    } else {
+        body = stripFrontmatter(markdownContent);
+        contentType = CARD_SOURCE_TYPES[kind];
+    }
+    const isPublic = !row || (row.is_public && !event.url.searchParams.has('paperobo_share'));
+    return new Response(event.request.method === 'HEAD' ? null : body, {
+        headers: {
+            'Content-Type': contentType,
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': isPublic ? 'no-cache' : 'private, no-store',
+            Vary: CARD_VARY,
+            ...(isPublic ? {} : { 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' })
+        }
+    });
 }
 
 // Paths the markdown (content) domain serves: the viewers, the signing endpoint of a card, and the static files they read.
@@ -130,10 +166,9 @@ export const handle: Handle = async ({ event, resolve }) => {
             return name === 'content-range' || name === 'x-supabase-api-version';
         }
     });
-    // The same Card URL answers with a page or with its source, so caches keep them apart
     if (CARD_PATH.test(pathname)) {
         try {
-            response.headers.append('Vary', 'Sec-Fetch-Dest');
+            response.headers.append('Vary', CARD_VARY);
         } catch {
             // Immutable headers (a response passed through as it is): leave them
         }
