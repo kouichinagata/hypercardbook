@@ -68,15 +68,55 @@
         });
     }
 
-    function say(text) {
+    function say(text, options) {
         if (typeof text !== 'string' || !text.trim() || text.length > MAX_SAY)
             return Promise.reject(failure('INVALID_TEXT', 'paperobo.say(text) needs a non-empty string of up to ' + MAX_SAY + ' characters.'));
         if (!framedByPapeRobo())
             return Promise.reject(failure('NOT_IN_PAPEROBO', 'paperobo.say is available only when this MiniApp is opened from PapeRobo.'));
-        return call(SAY_REQUEST, SAY_RESULT, { text: text }, SAY_TIMEOUT_MS, function (data) {
-            return data.ok === true ? { value: undefined } : null;
+        var reply = options?.reply === true;
+        var payload = reply ? { text: text, reply: true } : { text: text };
+        return call(SAY_REQUEST, SAY_RESULT, payload, reply ? 270000 : SAY_TIMEOUT_MS, function (data) {
+            if (data.ok !== true) return null;
+            if (!reply) return { value: undefined };
+            if (typeof data.name !== 'string' || typeof data.markdown !== 'string') return null;
+            return { value: { name: data.name, markdown: data.markdown } };
         });
     }
 
-    w.paperobo = Object.freeze({ ask: ask, say: say });
+    var hearHandler;
+    function hear(handler) {
+        if (typeof handler !== 'function') throw new TypeError('Hear requires a handler.');
+        hearHandler = handler;
+        return function () {
+            if (hearHandler === handler) hearHandler = undefined;
+        };
+    }
+
+    w.addEventListener('message', async function (event) {
+        if (w.parent === w || event.source !== w.parent || origins.indexOf(event.origin) < 0) return;
+        var data = event.data;
+        if (data?.type !== 'paperobo:hear' || typeof data.id !== 'string' ||
+            !/^[A-Za-z0-9-]{1,80}$/.test(data.id)) return;
+        var result = { type: 'paperobo:hear:result', id: data.id };
+        try {
+            if (!hearHandler) throw failure('NOT_AVAILABLE', 'No Hear handler is registered.');
+            if (data.action !== undefined && (typeof data.action !== 'string' ||
+                !/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(data.action))) {
+                throw failure('INVALID_ACTION', 'Invalid Hear action.');
+            }
+            var markdown = await hearHandler({ action: data.action });
+            if (typeof markdown !== 'string' || !markdown.trim() || markdown.length > MAX_SAY) {
+                throw failure('INVALID_RESULT', 'Hear must return non-empty Markdown up to 8000 characters.');
+            }
+            result.markdown = markdown;
+        } catch (error) {
+            result.error = {
+                code: error?.code || 'HEAR_FAILED',
+                message: typeof error?.message === 'string' ? error.message.slice(0, 500) : 'Hear failed.'
+            };
+        }
+        w.parent.postMessage(result, event.origin);
+    });
+
+    w.paperobo = Object.freeze({ ask: ask, say: say, hear: hear });
 })(window);

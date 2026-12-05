@@ -7,7 +7,7 @@ const source = fs.readFileSync(new URL('../static/js/paperobo-ask.v1.js', import
 
 // A MiniApp window inside a parent frame; `posted` records what reached the parent.
 function miniApp({ hostname = 'www.hypercardbook.org', framed = true, ancestors }: { hostname?: string; framed?: boolean; ancestors?: string[] } = {}) {
-    const listeners = new Set<(event: any) => void>();
+    const listeners = new Set<(event: any) => unknown>();
     const posted: { message: any; origin: string }[] = [];
     const parent = { postMessage: (message: any, origin: string) => posted.push({ message, origin }) };
     const w: any = {
@@ -19,12 +19,13 @@ function miniApp({ hostname = 'www.hypercardbook.org', framed = true, ancestors 
     // Unref'd so a pending 180s timeout does not keep the test process alive
     const timer = (fn: () => void, ms: number) => setTimeout(fn, ms).unref();
     vm.runInNewContext(source, { window: w, setTimeout: timer, clearTimeout, Promise, Error, Object, String, Math, Date });
-    const reply = (data: any, origin = 'https://paperobo.hypercardbook.org', source: any = parent) => listeners.forEach((fn) => fn({ data, origin, source }));
+    const reply = (data: any, origin = 'https://paperobo.hypercardbook.org', source: any = parent) => Promise.all([...listeners].map((fn) => fn({ data, origin, source })));
     return { w, posted, reply, listeners };
 }
 
 test('the prompt goes only to PapeRobo and the Markdown answer resolves', async () => {
     const app = miniApp();
+    const initialListeners = [...app.listeners];
     const answer = app.w.paperobo.ask('# 依頼\nまとめて');
     assert.deepEqual(app.posted.map((p) => p.origin), ['https://paperobo.hypercardbook.org']);
     const { id, type, prompt } = app.posted[0].message;
@@ -36,7 +37,7 @@ test('the prompt goes only to PapeRobo and the Markdown answer resolves', async 
     app.reply({ type: 'paperobo:ask:result', id: 'other', markdown: 'evil' });
     app.reply({ type: 'paperobo:ask:result', id, markdown: '| 名前 | 日時 |' });
     assert.equal(await answer, '| 名前 | 日時 |');
-    assert.equal(app.listeners.size, 0);
+    assert.deepEqual([...app.listeners], initialListeners);
 });
 
 test('ask can be called repeatedly', async () => {
@@ -59,6 +60,7 @@ test('a plan restriction from PapeRobo rejects ask with its code', async () => {
 
 test('say posts text only to PapeRobo and resolves on ok', async () => {
     const app = miniApp();
+    const initialListeners = [...app.listeners];
     const done = app.w.paperobo.say('Hello');
     assert.deepEqual(app.posted.map((p) => p.origin), ['https://paperobo.hypercardbook.org']);
     const { id, type, text } = app.posted[0].message;
@@ -68,7 +70,49 @@ test('say posts text only to PapeRobo and resolves on ok', async () => {
     app.reply({ type: 'paperobo:say:result', id: 'other', ok: true });
     app.reply({ type: 'paperobo:say:result', id, ok: true });
     assert.equal(await done, undefined);
-    assert.equal(app.listeners.size, 0);
+    assert.deepEqual([...app.listeners], initialListeners);
+});
+
+test('say with reply returns the character name and Markdown', async () => {
+    const app = miniApp();
+    const done = app.w.paperobo.say('Hello', { reply: true });
+    const { id, type, text, reply } = app.posted[0].message;
+    assert.equal(type, 'paperobo:say');
+    assert.equal(text, 'Hello');
+    assert.equal(reply, true);
+    await app.reply({ type: 'paperobo:say:result', id, ok: true, name: 'Amy', markdown: '**Hello**' });
+    const answer = await done;
+    assert.equal(answer.name, 'Amy');
+    assert.equal(answer.markdown, '**Hello**');
+});
+
+test('Hear accepts the parent only and returns state and action results until unregistered', async () => {
+    const app = miniApp();
+    const actions: (string | undefined)[] = [];
+    const unregister = app.w.paperobo.hear(async ({ action }: { action?: string }) => {
+        actions.push(action);
+        return action ? '**Running**' : '**Stopped**';
+    });
+    const operation = { type: 'paperobo:hear', id: 'run', action: 'Run' };
+    await app.reply(operation, 'https://evil.example');
+    await app.reply(operation, undefined, {});
+    assert.deepEqual(actions, []);
+    assert.deepEqual(app.posted, []);
+
+    await app.reply({ type: 'paperobo:hear', id: 'status' });
+    await app.reply(operation);
+    assert.deepEqual(actions, [undefined, 'Run']);
+    assert.deepEqual(app.posted.map(({ message, origin }) => [message.type, message.id, message.markdown, origin]), [
+        ['paperobo:hear:result', 'status', '**Stopped**', 'https://paperobo.hypercardbook.org'],
+        ['paperobo:hear:result', 'run', '**Running**', 'https://paperobo.hypercardbook.org']
+    ]);
+
+    await app.reply({ ...operation, id: 'invalid', action: 'Run now' });
+    assert.equal(app.posted.at(-1)?.message.error.code, 'INVALID_ACTION');
+    unregister();
+    await app.reply({ ...operation, id: 'unregistered' });
+    assert.equal(app.posted.at(-1)?.message.error.code, 'NOT_AVAILABLE');
+    assert.deepEqual(actions, [undefined, 'Run']);
 });
 
 test('say rejects invalid text, outside PapeRobo and plan errors', async () => {
