@@ -14,12 +14,13 @@ type Node =
     | { t: 'range'; c1: number; r1: number; c2: number; r2: number }
     | { t: 'neg'; a: Node }
     | { t: 'bin'; op: string; a: Node; b: Node }
-    | { t: 'fn'; name: string; args: Node[] };
+    | { t: 'fn'; name: string; args: Node[] }
+    | { t: 'err'; e: string };
 
 /** Reads a cell of the table: column 0 = A, row 1 = the table's first line */
 export type CellReader = (col: number, row: number) => CalcValue;
 
-const TOKEN = /(\d+(?:\.\d+)?|\.\d+)|("[^"]*")|([A-Za-z]+\d+(?::[A-Za-z]+\d+)?)|([A-Za-z][A-Za-z0-9]*)(?=\()|(<=|>=|<>|[-+*/=<>(),])/y;
+const TOKEN = /(\d+(?:\.\d+)?|\.\d+)|("[^"]*")|([A-Za-z]+\d+(?::[A-Za-z]+\d+)?)|([A-Za-z][A-Za-z0-9]*)(?=\()|(#REF!)|(<=|>=|<>|[-+*/=<>(),])/y;
 
 export const isError = (v: unknown): v is CalcError => typeof v === 'object' && v !== null && !Array.isArray(v) && 'error' in v;
 const err = (error: string): CalcError => ({ error });
@@ -102,6 +103,8 @@ export function parseFormula(src: string): Node | null {
         }
         if (/^(\d|\.)/.test(tok)) return { t: 'num', v: Number(tok) };
         if (tok.startsWith('"')) return { t: 'str', v: tok.slice(1, -1) };
+        // A reference to a deleted row, as Excel writes it
+        if (tok === '#REF!') return { t: 'err', e: tok };
         if (/^[A-Za-z]+\d+:/.test(tok)) {
             const [p, q] = tok.split(':').map(cellOf);
             return { t: 'range', c1: Math.min(p.col, q.col), r1: Math.min(p.row, q.row), c2: Math.max(p.col, q.col), r2: Math.max(p.row, q.row) };
@@ -128,6 +131,21 @@ export function parseFormula(src: string): Node | null {
 
     const tree = comparison();
     return tree && at === tokens.length ? tree : null;
+}
+
+/**
+ * The formula with the rows of its cell references and ranges rewritten (text in "…" is left alone). `rewrite` gets the
+ * two rows as written (the same row twice for a single cell) and returns the new ones, or null when the cells are gone:
+ * the reference is then written #REF!, as in Excel.
+ */
+export function rewriteRows(src: string, rewrite: (r1: number, r2: number, single: boolean) => [number, number] | null): string {
+    return src.replace(/("[^"]*")|([A-Za-z]+)(\d+)(?::([A-Za-z]+)(\d+))?/g, (m, str, c1, r1, c2, r2) => {
+        if (str) return m;
+        const single = c2 === undefined;
+        const out = rewrite(Number(r1), single ? Number(r1) : Number(r2), single);
+        if (!out) return '#REF!';
+        return single ? `${c1}${out[0]}` : `${c1}${out[0]}:${c2}${out[1]}`;
+    });
 }
 
 /** An error message for a formula that cannot be used, or null */
@@ -186,6 +204,8 @@ function evaluate(node: Node, read: CellReader): CalcValue {
             return binary(node.op, evaluate(node.a, read), evaluate(node.b, read));
         case 'fn':
             return call(node.name, node.args, read);
+        case 'err':
+            return err(node.e);
     }
 }
 

@@ -4,7 +4,7 @@ import { evaluateFormula, formatValue, validateFormula } from '../src/lib/signat
 import { evaluateCalcs, replaceConfirmedCalcs } from '../src/lib/signature/calc.ts';
 import { applyChangeableValues, changeableValues, hasConfirmFields, scanFields, setFieldInMarkdown } from '../src/lib/signature/fields.ts';
 import { isTemplate, isVerifyDocument } from '../src/lib/signature/contract.ts';
-import { calcResults, fieldStore, fieldView, insertPage, updateField } from '../src/lib/hyperbook-db.ts';
+import { addPage, calcResults, deletePage, fieldStore, fieldView, insertPage, updateField } from '../src/lib/hyperbook-db.ts';
 
 const results = (md: string) => [...evaluateCalcs(md).values()];
 const f = (src: string) => formatValue(evaluateFormula(src, () => null));
@@ -126,40 +126,77 @@ test('changeable formulas are saved with a signature like the other changeable v
     assert.equal(applyChangeableValues(md, ['2', '3 * 3']), null);
 });
 
-test('template DB: pages after page 1 are calculated on page 1\'s table with their own values, and stay cards', () => {
+test('template DB: a cell is a page\'s field (row = page, column = field), and every page stays a card', () => {
     const md = [
         '---',
         'title: Orders',
         'db_mode: template',
         '---',
-        '| 商品名 | 単価 | 数量 | 金額 |',
-        '|---|---:|---:|---:|',
-        '| 商品A | 1000 | {{MarkdownAIinput=2}} | {{MarkdownAIcalc=B2*C2}} |',
-        '| 送料 | 500 | | 500 |',
-        '| 合計 | | | {{MarkdownAIcalc=SUM(D2:D3)}} |',
+        '# Order',
+        '',
+        'Item: {{MarkdownAIinput}}',
+        '',
+        'Price: {{MarkdownAIinput=0}}',
+        '',
+        'Qty: {{MarkdownAIinput=0}}',
+        '',
+        'Amount: {{MarkdownAIcalc=B1*C1}}',
+        '',
+        'Total: {{MarkdownAIcalc=SUM(D2:D100)}}',
         '***',
-        '{{MarkdownAIinput=5}}',
+        '# A',
+        '',
+        '{{MarkdownAIinput=Item A}}',
+        '',
+        '{{MarkdownAIinput=1,000}}',
+        '',
+        '{{MarkdownAIinput=2}}',
+        '',
+        '{{MarkdownAIcalc=B2*C2}}',
         '***',
+        '# B',
+        '',
+        '{{MarkdownAIinput=Item B}}',
+        '',
+        '{{MarkdownAIinput=2000}}',
+        '',
+        '{{MarkdownAIinput=3}}',
         ''
     ].join('\n');
+    const calcsOf = (m: string) => {
+        const view = fieldView(m);
+        const r = calcResults(view);
+        return scanFields(view).filter((x) => x.kind === 'calc').map((c) => r.get(c.start));
+    };
+    // Each page's formula is page 1's moved to its row (a relative reference): page 3 holds none, so it is B3*C3 and SUM(D4:D102)
+    assert.deepEqual(calcsOf(md), ['0', '8,000', '2,000', '6,000', '6,000', '0']);
     const view = fieldView(md);
-    const r = calcResults(view);
-    const calcs = scanFields(view).filter((x) => x.kind === 'calc');
-    assert.deepEqual(calcs.map((c) => r.get(c.start)), ['2,000', '2,500', '5,000', '5,500']);
-    // Page 2 shows only the lines with fields, not the whole table
-    assert.ok(!view.split('***')[1].includes('送料'));
-    // A new page starts with page 1's formulas
-    const added = insertPage(md, 2);
-    assert.ok(added.ok);
-    const v2 = fieldView(added.ok ? added.markdown : '');
-    const r2 = calcResults(v2);
-    assert.deepEqual(scanFields(v2).filter((x) => x.kind === 'calc').map((c) => r2.get(c.start)), ['2,000', '2,500', '5,000', '5,500', '0', '500']);
+    assert.ok(view.split('***')[1].includes('Price: {{MarkdownAIinput=1,000}}'));
+    assert.ok(!view.includes('|'));
     // Changing a value on page 2 keeps the stored form and recalculates
-    const changed = fieldStore(md, setFieldInMarkdown(view, 3, '1')!)!;
-    const v3 = fieldView(changed);
-    const r3 = calcResults(v3);
-    assert.deepEqual(scanFields(v3).filter((x) => x.kind === 'calc').map((c) => r3.get(c.start)), ['2,000', '2,500', '1,000', '1,500']);
-    // calc(1) in the HTTP API sets a page's formula
-    const api = updateField(md, 2, 'calc(1)', '{{MarkdownAIcalc=B2*C2*2}}');
+    const changed = fieldStore(md, setFieldInMarkdown(view, 7, '5')!)!;
+    assert.deepEqual(calcsOf(changed), ['0', '11,000', '5,000', '6,000', '6,000', '0']);
+    // A new page after page 1 is row 2 with page 1's formulas moved to row 2; the rows after it move down, as in Excel
+    const added = insertPage(md, 1);
+    assert.ok(added.ok);
+    const a = added.ok ? added.markdown : '';
+    assert.ok(a.includes('Total: {{MarkdownAIcalc=SUM(D3:D101)}}'));
+    assert.ok(a.includes('{{MarkdownAIcalc=B2*C2}}\n\n{{MarkdownAIcalc=SUM(D4:D102)}}'));
+    assert.ok(a.includes('{{MarkdownAIcalc=B3*C3}}'));
+    assert.deepEqual(calcsOf(a), ['0', '8,000', '0', '6,000', '2,000', '0', '6,000', '0']);
+    // Deleting page 2 moves the rows after it up; a cell on the deleted page becomes #REF!
+    const deleted = deletePage(md, 2);
+    assert.ok(deleted.ok);
+    const d = deleted.ok ? deleted.markdown : '';
+    assert.ok(d.includes('Total: {{MarkdownAIcalc=SUM(D2:D99)}}'));
+    assert.deepEqual(calcsOf(d), ['0', '6,000', '6,000', '0']);
+    const gone = deletePage(md.replace('{{MarkdownAIcalc=B1*C1}}', '{{MarkdownAIcalc=B2}}'), 2);
+    assert.ok(gone.ok && gone.markdown.includes('{{MarkdownAIcalc=#REF!}}'));
+    assert.equal(calcsOf(gone.ok ? gone.markdown : '')[0], '#REF!');
+    // Adding at the end through the HTTP API: the new page's formula is page 1's at its row
+    const api = addPage(md, '{{MarkdownAIinput=Item C}}\n{{MarkdownAIinput=10}}\n{{MarkdownAIinput=1}}');
     assert.ok(api.ok);
+    assert.ok((api.ok ? api.markdown : '').includes('{{MarkdownAIcalc=B4*C4}}'));
+    // calc(1) in the HTTP API sets a page's formula
+    assert.ok(updateField(md, 2, 'calc(1)', '{{MarkdownAIcalc=B2*C2*2}}').ok);
 });

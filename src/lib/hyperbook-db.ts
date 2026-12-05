@@ -9,8 +9,9 @@
 // fields on it as usual. fieldStore() writes a changed view back in the stored form.
 import { parseBookFrontmatter } from './book-frontmatter.ts';
 import { isCardMarkdown } from './play-mode.ts';
-import { replaceFieldMarkers, scanFields, setFieldInMarkdown, type FieldMarker, type FieldValue } from './signature/fields.ts';
+import { replaceFieldMarkers, scanCalcMarkers, scanFields, setFieldInMarkdown, type FieldMarker, type FieldValue } from './signature/fields.ts';
 import { evaluateCalcs } from './signature/calc.ts';
+import { evaluateFormula, formatValue, rewriteRows, textNumber, type CalcValue } from './signature/formula.ts';
 
 const FRONTMATTER = /^---\s*\n[\s\S]*?\n---[ \t]*(?:\r?\n|$)/;
 const SEPARATOR = /^[ \t]*\*\*\*[ \t]*\r?$/;
@@ -85,6 +86,47 @@ function bareMarker(f: FieldMarker): string {
     return `{{MarkdownAI${f.kind}${arg === 'x' ? ':x' : ''}}}`;
 }
 
+// ---- Calc in a template: a cell is a page's field, as in a spreadsheet (row = page, column = field) ----
+// Row 1 is page 1 (the template, as Excel's header line), row 2 is page 2, …; column A is a page's first field
+// (counted as fieldKey counts them), B the second, … A formula on a new page is page 1's, moved to its row (a relative
+// reference); adding or deleting a page in the middle renumbers the rows in every formula, as inserting or deleting a row in Excel.
+
+/** The text with the formula of each calc marker rewritten (see rewriteRows) */
+function rewriteFormulas(text: string, rewrite: (r1: number, r2: number, single: boolean) => [number, number] | null): string {
+    let out = text;
+    for (const c of scanCalcMarkers(text).reverse()) {
+        if (!c.formula) continue;
+        const raw = out.slice(c.start, c.end);
+        const at = raw.lastIndexOf(c.formula);
+        out = out.slice(0, c.start) + raw.slice(0, at) + rewriteRows(c.formula, rewrite) + raw.slice(at + c.formula.length) + out.slice(c.end);
+    }
+    return out;
+}
+
+/** Formulas copied `delta` rows down (B1*C1 → B4*C4 for 3) */
+function copyRows(text: string, delta: number): string {
+    if (!delta) return text;
+    return rewriteFormulas(text, (a, b) => (a + delta < 1 || b + delta < 1 ? null : [a + delta, b + delta]));
+}
+
+/** Formulas after a row is inserted at `row`: rows from it on move down, a range across it grows */
+function insertRow(text: string, row: number): string {
+    return rewriteFormulas(text, (a, b) => [a >= row ? a + 1 : a, b >= row ? b + 1 : b]);
+}
+
+/** Formulas after row `row` is deleted: rows after it move up, a range across it shrinks, a cell in it is #REF! */
+function deleteRow(text: string, row: number): string {
+    return rewriteFormulas(text, (a, b, single) => {
+        if (single) return a === row ? null : a > row ? [a - 1, a - 1] : [a, a];
+        const lo = Math.min(a, b);
+        const hi = Math.max(a, b);
+        if (lo === row && hi === row) return null;
+        const l = lo > row ? lo - 1 : lo;
+        const h = hi >= row ? hi - 1 : hi;
+        return a <= b ? [l, h] : [h, l];
+    });
+}
+
 /** Line numbers covered by the given fields (a select block covers several lines) */
 function coveredLines(fields: FieldMarker[]): Set<number> {
     const lines = new Set<number>();
@@ -122,8 +164,8 @@ function layoutOf(page1: string): string | null {
     return replaceFieldMarkers(out.join('\n'), (f) => (f.confirm ? f.raw : bareMarker(f)));
 }
 
-/** A stored page shown with the layout: its own text, then the layout filled with its values */
-function expandPage(page: string, layout: string): string {
+/** A stored page shown with the layout: its own text, then the layout filled with its values (a formula it does not hold is page 1's, moved to its row) */
+function expandPage(page: string, layout: string, row: number): string {
     const queues = new Map<string, string[]>();
     for (const f of scanFields(page)) {
         const key = fieldKey(f);
@@ -131,7 +173,7 @@ function expandPage(page: string, layout: string): string {
     }
     const filled = replaceFieldMarkers(layout, (f) => {
         const key = fieldKey(f);
-        return (key && queues.get(key)?.shift()) || f.raw;
+        return (key && queues.get(key)?.shift()) || (f.kind === 'calc' ? copyRows(f.raw, row - 1) : f.raw);
     });
     const own = ownText(page);
     return `\n${own ? own + '\n\n' : ''}${filled}\n`;
@@ -152,48 +194,52 @@ export function fieldView(markdown: string): string {
     const pages = pageIndexes(s, true);
     const layout = pages.length > 1 ? layoutOf(s.raw[pages[0]]) : null;
     if (!layout) return markdown;
-    for (const i of pages.slice(1)) s.raw[i] = expandPage(s.raw[i], layout);
+    pages.forEach((i, n) => {
+        if (n > 0) s.raw[i] = expandPage(s.raw[i], layout, n + 1);
+    });
     return join(s);
 }
 
 /**
- * The result of every calc marker of a view (see fieldView), by its position in the view (see calc.ts).
- * In a template, a page after page 1 shows only the lines of page 1 that hold a field, so its calc fields are
- * calculated on page 1's tables with that page's values put in, matched by kind, input format and order.
+ * The result of every calc marker of a view (see fieldView), by its position in the view. In a template, a cell is a
+ * page's field (row = page, column = field); a field's value is a changeable input's value or a calc's result, other
+ * fields and rows or columns past the last are empty. Elsewhere a formula reads the cells of its Markdown table (calc.ts).
  */
 export function calcResults(view: string): Map<number, string> {
-    const results = evaluateCalcs(view);
-    if (!isTemplateDb(view)) return results;
+    if (!isTemplateDb(view)) return evaluateCalcs(view);
     const s = split(view);
     const pages = pageIndexes(s, true);
-    if (pages.length < 2) return results;
-    const page1 = s.raw[pages[0]];
     const offsets: number[] = [];
     let at = s.head.length;
     s.raw.forEach((text, i) => {
         offsets.push(at);
         at += text.length + 1 + (s.seps[i]?.length ?? 0) + 1;
     });
-    for (const i of pages.slice(1)) {
-        const fields = scanFields(s.raw[i]);
-        const queues = new Map<string, string[]>();
-        for (const f of fields) {
-            const key = fieldKey(f);
-            if (key) queues.set(key, [...(queues.get(key) ?? []), f.raw]);
+    const rows = pages.map((i) => scanFields(s.raw[i]).filter((f) => fieldKey(f) !== null));
+    const memo = new Map<FieldMarker, CalcValue>();
+    const busy = new Set<FieldMarker>();
+    const read = (col: number, row: number): CalcValue => {
+        const f = rows[row - 1]?.[col];
+        if (!f) return null;
+        if (f.kind === 'input') return f.value ? (textNumber(f.value) ?? f.value) : null;
+        if (f.kind !== 'calc' || !f.value) return null;
+        const known = memo.get(f);
+        if (known !== undefined) return known;
+        if (busy.has(f)) return { error: '#CYCLE!' };
+        busy.add(f);
+        const v = evaluateFormula(f.value, read);
+        busy.delete(f);
+        memo.set(f, v);
+        return v;
+    };
+    const results = new Map<number, string>();
+    pages.forEach((i, n) => {
+        for (const c of scanCalcMarkers(s.raw[i])) {
+            if (!c.formula) continue;
+            const col = rows[n].findIndex((f) => f.start === c.start);
+            results.set(offsets[i] + c.start, formatValue(col >= 0 ? read(col, n + 1) : evaluateFormula(c.formula, read)));
         }
-        const source = replaceFieldMarkers(page1, (f) => {
-            const key = fieldKey(f);
-            return (key && queues.get(key)?.shift()) || f.raw;
-        });
-        const sourceResults = evaluateCalcs(source);
-        const sourceCalcs = scanFields(source).filter((f) => fieldKey(f) === 'calc');
-        fields
-            .filter((f) => fieldKey(f) === 'calc')
-            .forEach((f, k) => {
-                const r = sourceCalcs[k] && sourceResults.get(sourceCalcs[k].start);
-                if (r !== undefined) results.set(offsets[i] + f.start, r);
-            });
-    }
+    });
     return results;
 }
 
@@ -281,8 +327,10 @@ export function addPage(markdown: string, body: string): DbResult {
     const pages = pageIndexes(s, template);
     let text = body.trim();
     if (template && text) {
-        const layout = pages.length ? layoutOf(s.raw[pages[0]]) : null;
-        if (!layout) return fail(400, 'Page 1 has no fields.');
+        const page1 = pages.length ? layoutOf(s.raw[pages[0]]) : null;
+        if (!page1) return fail(400, 'Page 1 has no fields.');
+        // A formula the body does not set is page 1's, moved to the new page's row
+        const layout = copyRows(page1, pages.length);
         const filled = applyBody(layout, text);
         if (!filled.ok) return fail(400, filled.error);
         text = storePage(filled.text).trim();
@@ -323,9 +371,12 @@ export function insertPage(markdown: string, after: number): DbResult {
     if (at === undefined) return fail(404, 'No such page.');
     let body: string;
     if (template) {
+        const row = after + 1;
+        // The pages from `row` on move down one row, so every formula follows them
+        s.raw = s.raw.map((text) => insertRow(text, row));
         const layout = layoutOf(s.raw[pages[0]]);
         if (!layout) return fail(400, 'Page 1 has no fields.');
-        body = storePage(layout).trim();
+        body = storePage(copyRows(layout, row - 1)).trim();
     } else {
         const page = s.raw[at];
         const lines = page.split('\n');
@@ -350,6 +401,8 @@ export function deletePage(markdown: string, page: number): DbResult {
         s.raw.splice(at, 1);
         s.seps.splice(at > 0 ? at - 1 : 0, 1);
     }
+    // The pages after it move up one row, so every formula follows them
+    if (template) s.raw = s.raw.map((text) => deleteRow(text, page));
     return { ok: true, markdown: join(s) };
 }
 
