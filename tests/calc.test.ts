@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateFormula, formatValue, validateFormula } from '../src/lib/signature/formula.ts';
-import { evaluateCalcs, replaceConfirmedCalcs } from '../src/lib/signature/calc.ts';
+import { evaluateFormula, formatValue, remoteLookups, validateFormula, type RemoteTables } from '../src/lib/signature/formula.ts';
+import { calcUrls, evaluateCalcs, replaceConfirmedCalcs, tableGrids } from '../src/lib/signature/calc.ts';
 import { applyChangeableValues, changeableValues, hasConfirmFields, scanFields, setFieldInMarkdown } from '../src/lib/signature/fields.ts';
 import { isTemplate, isVerifyDocument } from '../src/lib/signature/contract.ts';
-import { addPage, calcResults, deletePage, fieldStore, fieldView, insertPage, updateField } from '../src/lib/hyperbook-db.ts';
+import { addPage, calcResults, deletePage, documentGrids, fieldStore, fieldView, insertPage, updateField } from '../src/lib/hyperbook-db.ts';
 
 const results = (md: string) => [...evaluateCalcs(md).values()];
 const f = (src: string) => formatValue(evaluateFormula(src, () => null));
@@ -266,4 +266,66 @@ test('template DB: SUM(D:D) is every page\'s total on every page, and $ keeps a 
     const inserted = insertPage(md, 1);
     assert.ok(inserted.ok && inserted.markdown.includes('Rate: {{MarkdownAIcalc=B1*$C$3}}'));
     assert.ok(inserted.ok && inserted.markdown.includes('Total: {{MarkdownAIcalc=SUM(D:D)}}'));
+});
+
+test('XLOOKUP in the same table: exact match, first match, across or down, text or numbers', () => {
+    const md = [
+        '| Code | Name | Price |',
+        '|---|---|---:|',
+        '| A01 | Apple | 120 |',
+        '| B02 | Banana | 80 |',
+        '| A01 | Again | 999 |',
+        '| b02 | {{MarkdownAIcalc=XLOOKUP(A5,A2:A4,C2:C4)}} | {{MarkdownAIcalc=XLOOKUP("Apple",$B$2:$B$4,A2:A4)}} |',
+        '| 80 | {{MarkdownAIcalc=XLOOKUP(80,C3:C4,B3:B4)}} | {{MarkdownAIcalc=XLOOKUP("Price",A1:C1,A3:C3)}} |',
+        '| Z99 | {{MarkdownAIcalc=XLOOKUP(A7,A2:A4,C2:C4)}} | {{MarkdownAIcalc=XLOOKUP(A7,A2:A4,C2:C3)}} |',
+        '| | {{MarkdownAIcalc=XLOOKUP(1,A2:B4,C2:C4)}} | {{MarkdownAIcalc=XLOOKUP(1,A2:A4)}} |'
+    ].join('\n');
+    // b02 matches B02 (case is ignored); the first A01 wins; a header row can be searched across
+    assert.deepEqual(results(md), ['80', 'A01', 'Banana', '80', '#N/A', '#VALUE!', '#VALUE!', '#VALUE!']);
+});
+
+test('XLOOKUP in another document: the URL\'s table, read through RemoteTables', () => {
+    const url = 'https://www.hypercardbook.org/hypercard/price-list';
+    const tables: Record<string, (string | number | null)[][][]> = {
+        [url]: [
+            [['Code', 'Price'], ['A01', 120], ['B02', 80]],
+            [['x'], [1]]
+        ]
+    };
+    const remote: RemoteTables = (u, t) => (u in tables ? tables[u][t - 1] ?? null : null);
+    const md = [
+        '| Code | Price |',
+        '|---|---:|',
+        `| B02 | {{MarkdownAIcalc=XLOOKUP(A2,"${url}",1,A2:A100,B2:B100)}} |`,
+        `| A01 | {{MarkdownAIcalcConfirm:XLOOKUP(A3,"${url}",1,A:A,B:B)}} |`,
+        `| x | {{MarkdownAIcalc=XLOOKUP(A4,"${url}",2,A1:A2,A1:A2)}} |`,
+        `| A01 | {{MarkdownAIcalc=XLOOKUP(A5,"${url}",3,A:A,B:B)}} |`,
+        '| A01 | {{MarkdownAIcalc=XLOOKUP(A6,"https://www.hypercardbook.org/hypercard/none",1,A:A,B:B)}} |',
+        `| | {{MarkdownAIcalc=XLOOKUP(A2,"${url}",1,A:A,B:B)*2}} |`
+    ].join('\n');
+    assert.deepEqual([...evaluateCalcs(md, remote).values()], ['80', '120', 'x', '#REF!', '#REF!', '160']);
+    // While a document is being read its formulas show nothing; without a reader they are #REF!
+    assert.deepEqual([...evaluateCalcs(md, () => undefined).values()][0], '');
+    assert.deepEqual([...evaluateCalcs(md).values()][0], '#REF!');
+    // The URLs to read, each once, and the ranges a formula reads there
+    assert.deepEqual(calcUrls(md), [url, 'https://www.hypercardbook.org/hypercard/none']);
+    assert.deepEqual(remoteLookups(`XLOOKUP(A2,"${url}",1,A2:A100,$C$2)`), [{ url, table: 1, ranges: [{ c1: 0, r1: 2, c2: 0, r2: 100 }, { c1: 2, r1: 2, c2: 2, r2: 2 }] }]);
+});
+
+test('the tables another document reads: Markdown tables in order, or a template DB\'s pages as one table', () => {
+    const card = ['| Code | Qty |', '|---|---|', '| A01 | {{MarkdownAIinput=3}} |', '', '| n |', '|---|', '| {{MarkdownAIcalc=1+1}} |'].join('\n');
+    assert.deepEqual(tableGrids(card), [[['Code', 'Qty'], ['A01', 3]], [['n'], [2]]]);
+    const db = ['---', 'db_mode: template', '---', 'Name: {{MarkdownAIinput}}', '', 'Price: {{MarkdownAIinput=0}}', '', 'Tax: {{MarkdownAIcalc=B1*0.1}}', '***', '{{MarkdownAIinput=Tea}}', '', '{{MarkdownAIinput=500}}', ''].join('\n');
+    assert.deepEqual(documentGrids(db), [[[null, 0, 0], ['Tea', 500, 50]]]);
+    // A document's own XLOOKUPs by URL are not followed when another document reads it
+    assert.deepEqual(tableGrids('| a |\n|---|\n| {{MarkdownAIcalc=XLOOKUP(1,"/hypercard/x",1,A:A,A:A)}} |'), [[['a'], [{ error: '#REF!' }]]]);
+});
+
+test('template DB: rows of this DB moving leave the ranges read in another document as they are', () => {
+    const md = ['---', 'db_mode: template', '---', 'Code: {{MarkdownAIinput}}', '', 'Price: {{MarkdownAIcalc=XLOOKUP(A1,"/hypercard/prices",1,A2:A9,B2:B9)}}', '***', '{{MarkdownAIinput=A01}}', ''].join('\n');
+    const inserted = insertPage(md, 1);
+    assert.ok(inserted.ok && inserted.markdown.includes('Price: {{MarkdownAIcalc=XLOOKUP(A1,"/hypercard/prices",1,A2:A9,B2:B9)}}'));
+    // A copy to a new page moves its relative rows, here and in the other document, as Excel copies a formula
+    const added = addPage(md, '{{MarkdownAIinput=B02}}');
+    assert.ok(added.ok && added.markdown.includes('XLOOKUP(A3,"/hypercard/prices",1,A4:A11,B4:B11)'));
 });

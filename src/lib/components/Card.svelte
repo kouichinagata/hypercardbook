@@ -7,6 +7,7 @@
     import { isVerifyDocument } from '$lib/signature/contract';
     import { cardStyles, renderCardHtml } from '$lib/card-html';
     import { VerifyView, type VerifySigner } from '$lib/signature/verify-view.svelte';
+    import { RemoteCalcTables } from '$lib/signature/remote-calc.svelte';
     import { watchScripts } from '$lib/card-scripts';
 
     let {
@@ -272,7 +273,10 @@
     });
 
     // Fields, signature slots and what happens when they are used: shared with Book
-    const verify = new VerifyView(() => ({ markdown, signer, onMarkdownChange }));
+    // The documents an XLOOKUP reads by URL, read in the browser as the formulas name them
+    const remote = new RemoteCalcTables(() => id);
+    $effect(() => remote.load(markdown || ''));
+    const verify = new VerifyView(() => ({ markdown, signer, onMarkdownChange, remote: remote.get }));
 
     // Templates and contracts get the business-document theme; an ordinary card (even with its own HTML form) does not
     let verifyDoc = $derived(isVerifyDocument(markdown));

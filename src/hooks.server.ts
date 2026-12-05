@@ -8,7 +8,8 @@ import { loadCardSource } from '$lib/server/card-source';
 import { stripFrontmatter } from '$lib/book-frontmatter';
 import { cardStyles, renderCardHtml } from '$lib/card-html';
 import { isVerifyDocument } from '$lib/signature/contract';
-import { evaluateCalcs, replaceConfirmedCalcs } from '$lib/signature/calc';
+import { calcUrls, evaluateCalcs, replaceConfirmedCalcs } from '$lib/signature/calc';
+import { calcSourceTables } from '$lib/server/calc-source';
 
 // A Card loaded with <script src>, import or <link rel="stylesheet"> is served as its source, as JavaScript or CSS,
 // without its YAML front matter (slug, title, is_public... stay usable on such a Card).
@@ -31,12 +32,15 @@ function cardSourceKind(request: Request): 'script' | 'style' | 'fragment' | nul
 }
 
 /** An htmx fragment: the Card body as its own page shows it, with its <style> blocks; its scripts run when htmx swaps it in */
-function cardFragment(markdown: string): string | null {
+async function cardFragment(markdown: string, id: string, event: Parameters<Handle>[0]['event']): Promise<string | null> {
     // Fields and signatures work with the Card viewer only
     if (isVerifyDocument(markdown)) return null;
     const styles = cardStyles(markdown);
-    // A confirmed calc ({{MarkdownAIcalcConfirm:…}}) is not a field: its result is shown here too
-    return (styles ? `<style>\n${styles}</style>\n` : '') + renderCardHtml(replaceConfirmedCalcs(markdown, evaluateCalcs(markdown)));
+    // A confirmed calc ({{MarkdownAIcalcConfirm:…}}) is not a field: its result is shown here too, with the documents its XLOOKUPs read
+    const urls = calcUrls(markdown);
+    const tables = new Map(await Promise.all(urls.map(async (u) => [u, await calcSourceTables(u, id, event.url, event.locals.supabase, event.fetch)] as const)));
+    const results = evaluateCalcs(markdown, (u, t) => tables.get(u)?.[t - 1] ?? null);
+    return (styles ? `<style>\n${styles}</style>\n` : '') + renderCardHtml(replaceConfirmedCalcs(markdown, results));
 }
 
 async function cardSourceResponse(event: Parameters<Handle>[0]['event']): Promise<Response | null> {
@@ -62,7 +66,7 @@ async function cardSourceResponse(event: Parameters<Handle>[0]['event']): Promis
     let body: string;
     let contentType: string;
     if (kind === 'fragment') {
-        const fragment = cardFragment(markdownContent);
+        const fragment = await cardFragment(markdownContent, id, event);
         if (fragment === null) return plain(422, 'This document has fields or signatures. Open it as a Card instead.');
         body = fragment;
         contentType = 'text/html; charset=utf-8';
@@ -83,8 +87,9 @@ async function cardSourceResponse(event: Parameters<Handle>[0]['event']): Promis
 }
 
 // Paths the markdown (content) domain serves: the viewers, the signing endpoint of a card, and the static files they read.
-// The Verify API is anonymous and reads no cookies, so a card there can call it. So is the HyperBook DB API (the owner's card or an API key).
-const MARKDOWN_PATHS = /^\/(hypercard|hyperbook)\/[^/]+\/?$|^\/hypercard\/[^/]+\/sign\/?$|^\/hyperbook\/[^/]+\/db\/?$|^\/(samples|books|js)\/|^\/api\/verify\/check\/?$/;
+// The Verify API is anonymous and reads no cookies, so a card there can call it. So is the HyperBook DB API (the owner's card or an API key),
+// and the tables an XLOOKUP reads in another document (read there with no one signed in).
+const MARKDOWN_PATHS = /^\/(hypercard|hyperbook)\/[^/]+\/?$|^\/hypercard\/[^/]+\/sign\/?$|^\/hyperbook\/[^/]+\/db\/?$|^\/(samples|books|js)\/|^\/api\/verify\/check\/?$|^\/api\/calc\/source\/?$/;
 
 export const handle: Handle = async ({ event, resolve }) => {
     // The content domain never signs anyone in: no session cookies are read or written there.
@@ -144,6 +149,7 @@ export const handle: Handle = async ({ event, resolve }) => {
                        pathname !== '/api/paperobo/documents' &&
                        !pathname.startsWith('/api/biography') &&
                        !pathname.startsWith('/api/verify/check') &&
+                       !pathname.startsWith('/api/calc/source') &&
                        !pathname.startsWith('/api/hypertv/scenario');
 
     if ((isProtectedRoute || isApiRoute) && !session) {

@@ -1,5 +1,7 @@
 // The formula of a {{MarkdownAIcalc}} field: + - * / with brackets, comparisons (= <> < > <= >=), numbers, "text",
-// cell references (B2, $B$2) and ranges (D2:D5, D:D for a whole column) as in Excel, and SUM AVERAGE MAX MIN COUNT ROUND ROUNDUP ROUNDDOWN ABS IF.
+// cell references (B2, $B$2) and ranges (D2:D5, D:D for a whole column) as in Excel, and SUM AVERAGE MAX MIN COUNT ROUND ROUNDUP
+// ROUNDDOWN ABS IF XLOOKUP. XLOOKUP(A5,A2:A4,C2:C4) looks in the formula's own cells; XLOOKUP(A2,"URL",1,A2:A100,C2:C100) in
+// table 1 of the Card or Book at the URL (see RemoteTables).
 // A formula has no spaces. Errors are shown as Excel shows them: #DIV/0! #REF! #VALUE! #NAME? #NUM!, and #CYCLE! for a
 // formula that refers to itself. See calc.ts for the cells of a Markdown table.
 
@@ -19,6 +21,17 @@ type Node =
 
 /** Reads a cell of the table: column 0 = A, row 1 = the table's first line */
 export type CellReader = (col: number, row: number) => CalcValue;
+
+/**
+ * The cells of table `table` (1 = the first) of the Card or Book at `url`, as rows of values (row 1 first, column A first);
+ * null when it cannot be read, undefined while it is being read (the formula then shows nothing until it is).
+ */
+export type RemoteTables = (url: string, table: number) => CalcValue[][] | null | undefined;
+
+// The reader the evaluation passes around, with the documents at URLs
+type Reader = CellReader & { remote?: RemoteTables };
+// A value being read from a URL: shown as nothing (formatValue gives the error text, '')
+const PENDING = '';
 
 // A cell may be absolute ($B$2, $B2, B$2): $ only matters when a template DB copies a formula to another row
 const TOKEN = /(\d+(?:\.\d+)?|\.\d+)|("[^"]*")|(\$?[A-Za-z]+\$?\d+(?::\$?[A-Za-z]+\$?\d+)?)|(\$?[A-Za-z]+:\$?[A-Za-z]+)|([A-Za-z][A-Za-z0-9]*)(?=\()|(#REF!)|(<=|>=|<>|[-+*/=<>(),])/y;
@@ -150,14 +163,51 @@ export function parseFormula(src: string): Node | null {
  * of them are absolute ($), and returns the new ones, or null when the cells are gone: the reference is then written
  * #REF!, as in Excel.
  */
-export function rewriteRows(src: string, rewrite: (r1: number, r2: number, single: boolean, absolute: [boolean, boolean]) => [number, number] | null): string {
-    return src.replace(/("[^"]*")|(\$?[A-Za-z]+)(\$?)(\d+)(?::(\$?[A-Za-z]+)(\$?)(\d+))?/g, (m, str, c1, d1, r1, c2, d2, r2) => {
-        if (str) return m;
+export function rewriteRows(
+    src: string,
+    rewrite: (r1: number, r2: number, single: boolean, absolute: [boolean, boolean]) => [number, number] | null,
+    keepRemote = false
+): string {
+    // `keepRemote`: the ranges an XLOOKUP reads in another document are left as they are (rows of this document moved)
+    const remote = keepRemote ? remoteRangeSpans(src) : [];
+    return src.replace(/("[^"]*")|(\$?[A-Za-z]+)(\$?)(\d+)(?::(\$?[A-Za-z]+)(\$?)(\d+))?/g, (m, str, c1, d1, r1, c2, d2, r2, at: number) => {
+        if (str || remote.some(([a, b]) => at >= a && at < b)) return m;
         const single = c2 === undefined;
         const out = rewrite(Number(r1), single ? Number(r1) : Number(r2), single, [!!d1, single ? !!d1 : !!d2]);
         if (!out) return '#REF!';
         return single ? `${c1}${d1}${out[0]}` : `${c1}${d1}${out[0]}:${c2}${d2}${out[1]}`;
     });
+}
+
+/** Where the formula writes the two ranges of each XLOOKUP that looks in a document at a URL */
+function remoteRangeSpans(src: string): [number, number][] {
+    const spans: [number, number][] = [];
+    const call = /"[^"]*"|XLOOKUP\(/gi;
+    let m: RegExpExecArray | null;
+    while ((m = call.exec(src))) {
+        if (m[0].startsWith('"')) continue;
+        const args: [number, number][] = [];
+        let from = call.lastIndex;
+        let depth = 0;
+        let i = from;
+        for (; i < src.length; i++) {
+            const ch = src[i];
+            if (ch === '"') {
+                const close = src.indexOf('"', i + 1);
+                i = close < 0 ? src.length : close;
+            } else if (ch === '(') depth++;
+            else if (ch === ')') {
+                if (depth === 0) break;
+                depth--;
+            } else if (ch === ',' && depth === 0) {
+                args.push([from, i]);
+                from = i + 1;
+            }
+        }
+        args.push([from, i]);
+        if (args.length === 5 && src.slice(args[1][0], args[1][1]).startsWith('"')) spans.push(args[3], args[4]);
+    }
+    return spans;
 }
 
 /** An error message for a formula that cannot be used, or null */
@@ -191,20 +241,51 @@ function round(x: number, digits: number, mode: 'near' | 'up' | 'down'): number 
     return (Math.sign(x) * r) / f;
 }
 
-/** `rows`: how many rows the cells have (a table's lines, a template DB's pages), for whole columns (D:D) */
-export function evaluateFormula(src: string, read: CellReader, rows = 0): CalcValue {
+/**
+ * `rows`: how many rows the cells have (a table's lines, a template DB's pages), for whole columns (D:D).
+ * `remote`: the tables of the documents XLOOKUP names by URL; without it such an XLOOKUP is #REF!.
+ */
+export function evaluateFormula(src: string, read: CellReader, rows = 0, remote?: RemoteTables): CalcValue {
     const tree = parseFormula(src);
     if (!tree) return err('#ERROR!');
-    return evaluate(withRows(tree, rows), read);
+    const reader: Reader = Object.assign((col: number, row: number) => read(col, row), { remote });
+    return evaluate(withRows(tree, rows), reader);
 }
 
-/** The tree with each whole column ending at the last row */
+/** An XLOOKUP that looks in a document at a URL: XLOOKUP(value,"URL",table,range,range) */
+function isRemoteLookup(node: Node): node is { t: 'fn'; name: string; args: Node[] } {
+    return node.t === 'fn' && node.name === 'XLOOKUP' && node.args.length === 5 && node.args[1].t === 'str';
+}
+
+/** The tree with each whole column ending at the last row (a range in another document ends at that document's last row) */
 function withRows(node: Node, rows: number): Node {
     if (node.t === 'range') return node.r2 === Infinity ? { ...node, r2: rows } : node;
     if (node.t === 'neg') return { ...node, a: withRows(node.a, rows) };
     if (node.t === 'bin') return { ...node, a: withRows(node.a, rows), b: withRows(node.b, rows) };
-    if (node.t === 'fn') return { ...node, args: node.args.map((a) => withRows(a, rows)) };
+    if (node.t === 'fn') return { ...node, args: node.args.map((a, i) => (isRemoteLookup(node) && i >= 3 ? a : withRows(a, rows))) };
     return node;
+}
+
+/** The documents a formula looks in by URL, with the table and the ranges it reads there */
+export function remoteLookups(src: string): { url: string; table: number | null; ranges: { c1: number; r1: number; c2: number; r2: number }[] }[] {
+    const out: ReturnType<typeof remoteLookups> = [];
+    const walk = (node: Node | null) => {
+        if (!node) return;
+        if (node.t === 'neg') walk(node.a);
+        else if (node.t === 'bin') {
+            walk(node.a);
+            walk(node.b);
+        } else if (node.t === 'fn') {
+            if (isRemoteLookup(node)) {
+                const [, url, table, look, take] = node.args;
+                const ranges = [look, take].flatMap((n) => (n.t === 'range' ? [{ c1: n.c1, r1: n.r1, c2: n.c2, r2: n.r2 }] : n.t === 'ref' ? [{ c1: n.col, r1: n.row, c2: n.col, r2: n.row }] : []));
+                out.push({ url: (url as { v: string }).v, table: table.t === 'num' ? table.v : null, ranges });
+            }
+            node.args.forEach(walk);
+        }
+    };
+    walk(parseFormula(src));
+    return out;
 }
 
 function evaluate(node: Node, read: CellReader): CalcValue {
@@ -332,9 +413,56 @@ function call(name: string, args: Node[], read: CellReader): CalcValue {
             if (cond !== 0) return arg(1) ?? 0;
             return args.length === 3 ? arg(2) ?? 0 : false;
         }
+        case 'XLOOKUP':
+            return xlookup(args, read as Reader);
         default:
             return err('#NAME?');
     }
+}
+
+/** The cells of a range of one row or one column (a single cell is one); #VALUE! for anything else */
+function vector(node: Node, get: CellReader, rows: number): CalcValue[] | CalcError {
+    if (node.t === 'ref') return [get(node.col, node.row)];
+    if (node.t !== 'range') return err('#VALUE!');
+    const r2 = node.r2 === Infinity ? rows : node.r2;
+    if (node.c1 !== node.c2 && node.r1 !== r2) return err('#VALUE!');
+    const out: CalcValue[] = [];
+    for (let r = node.r1; r <= r2; r++) for (let c = node.c1; c <= node.c2; c++) out.push(get(c, r));
+    return out;
+}
+
+/**
+ * XLOOKUP(value,range,range) in the formula's own cells, or XLOOKUP(value,"URL",table,range,range) in a table of another
+ * document: the cell of the second range at the place of the first exact match in the first (text ignores case, as in Excel).
+ * #N/A when nothing matches, #VALUE! when the ranges differ in size, #REF! when the document cannot be read.
+ */
+function xlookup(args: Node[], read: Reader): CalcValue {
+    if (args.length !== 3 && args.length !== 5) return err('#VALUE!');
+    const key = evaluate(args[0], read);
+    if (isError(key)) return key;
+    let look: CalcValue[] | CalcError;
+    let take: CalcValue[] | CalcError;
+    if (args.length === 3) {
+        look = vector(args[1], read, 0);
+        take = vector(args[2], read, 0);
+    } else {
+        if (args[1].t !== 'str') return err('#VALUE!');
+        const table = toNumber(evaluate(args[2], read));
+        if (isError(table)) return table;
+        if (!Number.isInteger(table) || table < 1) return err('#VALUE!');
+        const cells = read.remote?.(args[1].v, table);
+        if (cells === undefined && read.remote) return err(PENDING);
+        if (!cells) return err('#REF!');
+        const get: CellReader = (col, row) => cells[row - 1]?.[col] ?? null;
+        look = vector(args[3], get, cells.length);
+        take = vector(args[4], get, cells.length);
+    }
+    if (isError(look)) return look;
+    if (isError(take)) return take;
+    if (look.length !== take.length) return err('#VALUE!');
+    const at = look.findIndex((v) => !isError(v) && compare(v, key) === 0);
+    if (at < 0) return err('#N/A');
+    return take[at] ?? 0;
 }
 
 /** COUNT: the number cells of ranges and references, and the arguments that are numbers */

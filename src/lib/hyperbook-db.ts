@@ -10,8 +10,8 @@
 import { parseBookFrontmatter } from './book-frontmatter.ts';
 import { isCardMarkdown } from './play-mode.ts';
 import { replaceFieldMarkers, scanCalcMarkers, scanFields, setFieldInMarkdown, type FieldMarker, type FieldValue } from './signature/fields.ts';
-import { evaluateCalcs } from './signature/calc.ts';
-import { evaluateFormula, formatValue, rewriteRows, textNumber, type CalcValue } from './signature/formula.ts';
+import { evaluateCalcs, tableGrids } from './signature/calc.ts';
+import { evaluateFormula, formatValue, rewriteRows, textNumber, type CalcValue, type RemoteTables } from './signature/formula.ts';
 
 const FRONTMATTER = /^---\s*\n[\s\S]*?\n---[ \t]*(?:\r?\n|$)/;
 const SEPARATOR = /^[ \t]*\*\*\*[ \t]*\r?$/;
@@ -91,14 +91,14 @@ function bareMarker(f: FieldMarker): string {
 // (counted as fieldKey counts them), B the second, … A formula on a new page is page 1's, moved to its row (a relative
 // reference); adding or deleting a page in the middle renumbers the rows in every formula, as inserting or deleting a row in Excel.
 
-/** The text with the formula of each calc marker rewritten (see rewriteRows) */
-function rewriteFormulas(text: string, rewrite: Parameters<typeof rewriteRows>[1]): string {
+/** The text with the formula of each calc marker rewritten (see rewriteRows; `keepRemote` leaves ranges in other documents) */
+function rewriteFormulas(text: string, rewrite: Parameters<typeof rewriteRows>[1], keepRemote = false): string {
     let out = text;
     for (const c of scanCalcMarkers(text).reverse()) {
         if (!c.formula) continue;
         const raw = out.slice(c.start, c.end);
         const at = raw.lastIndexOf(c.formula);
-        out = out.slice(0, c.start) + raw.slice(0, at) + rewriteRows(c.formula, rewrite) + raw.slice(at + c.formula.length) + out.slice(c.end);
+        out = out.slice(0, c.start) + raw.slice(0, at) + rewriteRows(c.formula, rewrite, keepRemote) + raw.slice(at + c.formula.length) + out.slice(c.end);
     }
     return out;
 }
@@ -115,7 +115,7 @@ function copyRows(text: string, delta: number): string {
 
 /** Formulas after a row is inserted at `row`: rows from it on move down, a range across it grows */
 function insertRow(text: string, row: number): string {
-    return rewriteFormulas(text, (a, b) => [a >= row ? a + 1 : a, b >= row ? b + 1 : b]);
+    return rewriteFormulas(text, (a, b) => [a >= row ? a + 1 : a, b >= row ? b + 1 : b], true);
 }
 
 /** Formulas after row `row` is deleted: rows after it move up, a range across it shrinks, a cell in it is #REF! */
@@ -128,7 +128,7 @@ function deleteRow(text: string, row: number): string {
         const l = lo > row ? lo - 1 : lo;
         const h = hi >= row ? hi - 1 : hi;
         return a <= b ? [l, h] : [h, l];
-    });
+    }, true);
 }
 
 /** Line numbers covered by the given fields (a select block covers several lines) */
@@ -209,8 +209,33 @@ export function fieldView(markdown: string): string {
  * page's field (row = page, column = field); a field's value is a changeable input's value or a calc's result, other
  * fields and rows or columns past the last are empty. Elsewhere a formula reads the cells of its Markdown table (calc.ts).
  */
-export function calcResults(view: string): Map<number, string> {
-    if (!isTemplateDb(view)) return evaluateCalcs(view);
+export function calcResults(view: string, remote?: RemoteTables): Map<number, string> {
+    if (!isTemplateDb(view)) return evaluateCalcs(view, remote);
+    const { s, pages, offsets, rows, read } = templateSheet(view, remote);
+    const results = new Map<number, string>();
+    pages.forEach((i, n) => {
+        for (const c of scanCalcMarkers(s.raw[i])) {
+            if (!c.formula) continue;
+            const col = rows[n].findIndex((f) => f.start === c.start);
+            results.set(offsets[i] + c.start, formatValue(col >= 0 ? read(col, n + 1) : evaluateFormula(c.formula, read, rows.length, remote)));
+        }
+    });
+    return results;
+}
+
+/**
+ * The tables of a stored document as an XLOOKUP in another document reads them (see tableGrids): a template DB is one
+ * table, row = page and column = field; any other document has its Markdown tables, in order.
+ */
+export function documentGrids(markdown: string): CalcValue[][][] {
+    if (!isTemplateDb(markdown)) return tableGrids(markdown);
+    const { rows, read } = templateSheet(fieldView(markdown), () => null);
+    const width = Math.max(0, ...rows.map((r) => r.length));
+    return [rows.map((_, n) => Array.from({ length: width }, (_, col) => read(col, n + 1)))];
+}
+
+/** A template DB view as cells: row = page, column = field (see calcResults) */
+function templateSheet(view: string, remote?: RemoteTables) {
     const s = split(view);
     const pages = pageIndexes(s, true);
     const offsets: number[] = [];
@@ -231,20 +256,12 @@ export function calcResults(view: string): Map<number, string> {
         if (known !== undefined) return known;
         if (busy.has(f)) return { error: '#CYCLE!' };
         busy.add(f);
-        const v = evaluateFormula(f.value, read, rows.length);
+        const v = evaluateFormula(f.value, read, rows.length, remote);
         busy.delete(f);
         memo.set(f, v);
         return v;
     };
-    const results = new Map<number, string>();
-    pages.forEach((i, n) => {
-        for (const c of scanCalcMarkers(s.raw[i])) {
-            if (!c.formula) continue;
-            const col = rows[n].findIndex((f) => f.start === c.start);
-            results.set(offsets[i] + c.start, formatValue(col >= 0 ? read(col, n + 1) : evaluateFormula(c.formula, read, rows.length)));
-        }
-    });
-    return results;
+    return { s, pages, offsets, rows, read };
 }
 
 /**

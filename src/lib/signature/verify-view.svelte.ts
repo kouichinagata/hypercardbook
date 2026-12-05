@@ -5,7 +5,7 @@
 import { tick } from 'svelte';
 import { isComplete, signSlotKinds, replaceSignMarkers, changeableSignKinds, replaceChangeableSigns, replaceSignedImages, replaceStampImages, type SignKind } from './markers';
 import { replaceFieldMarkers, validateInput, scanFields, setFieldInMarkdown, changeableValues, applyChangeableValues, isImageUrl, type FieldMarker } from './fields';
-import { validateFormula } from './formula';
+import { validateFormula, type RemoteTables } from './formula';
 import { replaceConfirmedCalcs } from './calc';
 import { calcResults, deletePage, fieldStore, fieldView, insertPage, pageOfLine } from '../hyperbook-db';
 
@@ -22,8 +22,6 @@ export type VerifySigner = {
     fillChangeable?: (index: number, value: string | boolean) => Promise<string>;
     /** Adds a page after / deletes page `page` (1 = the first) on the server; without it the change stays in the Markdown on screen */
     editPage?: (action: 'new' | 'delete', page: number) => Promise<string>;
-    /** Uploads an image for a {{MarkdownAIimg}} field and returns its URL; without it image fields cannot be used */
-    uploadImage?: (file: File) => Promise<string>;
 };
 
 export type VerifyHost = {
@@ -32,6 +30,8 @@ export type VerifyHost = {
     onMarkdownChange?: (markdown: string) => void;
     /** True in a Book: its New / Delete page buttons work (in a Card they are shown disabled) */
     pages?: boolean;
+    /** The tables an XLOOKUP reads in other documents (see RemoteCalcTables) */
+    remote?: RemoteTables;
 };
 
 const ROOT = '.verify-root';
@@ -57,10 +57,8 @@ export class VerifyView {
     signingChangeable = $state(false);
     signErrorSlots = $state<number[]>([]);
 
-    // {{MarkdownAIimgConfirm}}: an uploaded image waits here, by field number, until its Confirm button is pressed
+    // {{MarkdownAIimgConfirm}}: an entered image URL waits here, by field number, until its Confirm button is pressed
     pendingImages = $state<Record<number, string>>({});
-    // The image field being uploaded (its buttons wait meanwhile)
-    uploadingField = $state<number | null>(null);
 
     markdown = $derived(this.#hostMarkdown());
     view = $derived(fieldView(this.markdown));
@@ -158,38 +156,24 @@ export class VerifyView {
         }
     };
 
-    /** Upload the image picked for an image field: a changeable one keeps its URL at once, a Confirm one waits for Confirm */
-    async uploadImage(box: HTMLInputElement) {
-        const file = box.files?.[0];
-        box.value = '';
-        const index = Number((box.closest('.field-slot') as HTMLElement | null)?.dataset.field);
+    /** Ask for an image field's URL (only a link is kept): a changeable one keeps it at once, a Confirm one waits for Confirm */
+    enterImageUrl(index: number) {
         const field = scanFields(this.view)[index];
-        const signer = this.#signer();
-        if (!file || field?.kind !== 'img' || !signer?.uploadImage || !this.#imgLive(field)) return;
-        if (!file.type.startsWith('image/')) {
-            alert('Choose an image file.');
+        if (field?.kind !== 'img' || !this.#imgLive(field)) return;
+        const current = field.confirm ? this.pendingImages[index] ?? '' : field.value ?? '';
+        const entered = prompt('Image URL', current);
+        if (entered === null) return;
+        const url = entered.trim();
+        if (!url || url === current) return;
+        if (!isImageUrl(url)) {
+            alert('Enter an image URL (https://…).');
             return;
         }
-        this.uploadingField = index;
-        try {
-            const url = await signer.uploadImage(file);
-            if (!isImageUrl(url)) throw new Error('Could not upload the image.');
-            if (field.confirm) this.pendingImages = { ...this.pendingImages, [index]: url };
-            else this.keepChangeable(index, url);
-        } catch (err) {
-            console.error('Uploading the image failed:', err);
-            alert(err instanceof Error ? err.message : 'Could not upload the image.');
-        } finally {
-            this.uploadingField = null;
-        }
+        if (field.confirm) this.pendingImages = { ...this.pendingImages, [index]: url };
+        else this.keepChangeable(index, url);
     }
 
     handleBodyChange = (e: Event) => {
-        const picked = e.target as HTMLInputElement | null;
-        if (picked?.classList?.contains('field-img-file')) {
-            this.uploadImage(picked);
-            return;
-        }
         const box = e.target as HTMLInputElement | HTMLTextAreaElement | null;
         const slotEl = box?.closest?.('.field-slot[data-changeable]') as HTMLElement | null;
         if (!box || !slotEl || !this.changeableLive) return;
@@ -247,7 +231,7 @@ export class VerifyView {
         if (field.kind === 'img') {
             const url = this.pendingImages[index];
             if (!url) {
-                alert('Upload an image.');
+                alert('Enter an image URL.');
                 return;
             }
             this.saveField(index, url);
@@ -324,13 +308,13 @@ export class VerifyView {
     }
 
     handleBodyClick = (e: MouseEvent) => {
-        const imgButton = (e.target as HTMLElement | null)?.closest?.('.field-img-upload, .field-img-remove') as HTMLButtonElement | null;
+        const imgButton = (e.target as HTMLElement | null)?.closest?.('.field-img-url, .field-img-remove') as HTMLButtonElement | null;
         if (imgButton) {
             const slotEl = imgButton.closest('.field-slot') as HTMLElement | null;
             const index = Number(slotEl?.dataset.field);
             const field = scanFields(this.view)[index];
-            if (field?.kind !== 'img' || !this.#imgLive(field) || this.uploadingField !== null) return;
-            if (imgButton.classList.contains('field-img-upload')) (slotEl!.querySelector('.field-img-file') as HTMLInputElement | null)?.click();
+            if (field?.kind !== 'img' || !this.#imgLive(field)) return;
+            if (imgButton.classList.contains('field-img-url')) this.enterImageUrl(index);
             else this.keepChangeable(index, '');
             return;
         }
@@ -389,26 +373,24 @@ export class VerifyView {
         return `<select class="field-input"${off}>${none}${options}</select>`;
     }
 
-    /** Whether an image field can be uploaded to now */
+    /** Whether an image field's URL can be set now */
     #imgLive(field: FieldMarker): boolean {
-        return !!this.#signer()?.uploadImage && (field.confirm ? this.fieldsLive : this.changeableLive);
+        return field.confirm ? this.fieldsLive : this.changeableLive;
     }
 
     /**
-     * An image field: an upload button, or the image as a plain Markdown image (so it looks like any other image)
+     * An image field: an Image URL button, or the image as a plain Markdown image (so it looks like any other image)
      * followed by Change and Remove (changeable) or Change and Confirm (a Confirm field's uploaded image)
      */
     #imgHtml(field: FieldMarker): string {
         const n = field.index;
-        const off = this.#imgLive(field) && this.uploadingField === null ? '' : ' disabled';
+        const off = this.#imgLive(field) ? '' : ' disabled';
         const url = field.confirm ? this.pendingImages[n] ?? '' : field.value ?? '';
-        const file = `<input class="field-img-file" type="file" accept="image/*" hidden${off}>`;
-        const uploading = this.uploadingField === n;
         if (!isImageUrl(url)) {
-            return `<span class="field-slot field-img" data-field="${n}">${file}<button type="button" class="field-img-upload"${off}>${uploading ? 'Uploading…' : 'Upload image'}</button></span>`;
+            return `<span class="field-slot field-img" data-field="${n}"><button type="button" class="field-img-url"${off}>Image URL</button></span>`;
         }
         const last = field.confirm ? `<button type="button" class="field-ok"${off}>Confirm</button>` : `<button type="button" class="field-img-remove"${off}>Remove</button>`;
-        return `![](${url})<span class="field-slot field-img" data-field="${n}">${file}<button type="button" class="field-img-upload"${off}>${uploading ? 'Uploading…' : 'Change'}</button>${last}</span>`;
+        return `![](${url})<span class="field-slot field-img" data-field="${n}"><button type="button" class="field-img-url"${off}>Change</button>${last}</span>`;
     }
 
     /** A calc result, shown as text */
@@ -504,7 +486,7 @@ export class VerifyView {
     /** The view (frontmatter included) with every field replaced by its HTML; fields are numbered on the whole view, as the server does */
     renderFields(): string {
         // Results are calculated on the view as it is; a confirmed calc (not a field) is held by a mark meanwhile
-        const results = calcResults(this.view);
+        const results = calcResults(this.view, this.#host().remote);
         const confirmed: string[] = [];
         const marked = replaceConfirmedCalcs(this.view, results, (r) => `\u0000CALC${confirmed.push(r) - 1}\u0000`);
         const byStart = new Map<number, string>();

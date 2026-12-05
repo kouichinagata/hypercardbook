@@ -3,7 +3,7 @@
 // column A is the first cell. A cell's value is the number written in it, a changeable {{MarkdownAIinput}}'s value,
 // or another calc's result; other fields count as empty. See formula.ts for the formula itself.
 import { scanCalcMarkers, scanFields, type CalcMarker, type FieldMarker } from './fields.ts';
-import { evaluateFormula, formatValue, isError, textNumber, type CalcValue } from './formula.ts';
+import { evaluateFormula, formatValue, isError, remoteLookups, textNumber, type CalcValue, type RemoteTables } from './formula.ts';
 
 type Cell = { start: number; end: number };
 type Table = { rows: Cell[][] };
@@ -66,8 +66,33 @@ function tablesOf(markdown: string): Table[] {
 /**
  * The result of every calc marker that has a formula, by the marker's position in the Markdown (shown as text:
  * 1,234.5 / TRUE / #DIV/0!). Formulas outside a table can use numbers only (a cell reference is #REF!).
+ * `remote`: the tables of the documents an XLOOKUP names by URL.
  */
-export function evaluateCalcs(markdown: string): Map<number, string> {
+export function evaluateCalcs(markdown: string, remote?: RemoteTables): Map<number, string> {
+    const sheet = sheetOf(markdown, remote);
+    const results = new Map<number, string>();
+    for (const c of sheet.calcs) if (c.formula) results.set(c.start, formatValue(sheet.calcValue(c)));
+    return results;
+}
+
+/**
+ * The values of every table of the Markdown, in order (rows of cells, row 1 = the table's first line), as an XLOOKUP in
+ * another document reads them. Its own XLOOKUPs by URL are not followed there (#REF!), so documents never read each other in turn.
+ */
+export function tableGrids(markdown: string): CalcValue[][][] {
+    const sheet = sheetOf(markdown, () => null);
+    return sheet.tables.map((t) => t.rows.map((row) => t.rows[0].map((_, col) => (row[col] ? sheet.cellValue(row[col]) : null))));
+}
+
+/** The URLs the formulas of the Markdown look in (XLOOKUP(…,"URL",…)), each once */
+export function calcUrls(markdown: string): string[] {
+    const urls = new Set<string>();
+    for (const c of scanCalcMarkers(markdown)) for (const r of remoteLookups(c.formula)) urls.add(r.url);
+    return [...urls];
+}
+
+/** The calcs and tables of the Markdown, and how their values are worked out */
+function sheetOf(markdown: string, remote?: RemoteTables) {
     const calcs = scanCalcMarkers(markdown);
     const fields = scanFields(markdown);
     const tables = tablesOf(markdown);
@@ -92,7 +117,7 @@ export function evaluateCalcs(markdown: string): Map<number, string> {
             const cells = table.rows[row - 1];
             if (!cells || col < 0 || col >= table.rows[0].length) return { error: '#REF!' };
             return cells[col] ? cellValue(cells[col]) : null;
-        }, table ? table.rows.length : 1);
+        }, table ? table.rows.length : 1, remote);
         busy.delete(c.start);
         memo.set(c.start, v);
         return v;
@@ -122,9 +147,7 @@ export function evaluateCalcs(markdown: string): Map<number, string> {
         return textNumber(out) ?? out;
     }
 
-    const results = new Map<number, string>();
-    for (const c of calcs) if (c.formula) results.set(c.start, formatValue(calcValue(c)));
-    return results;
+    return { calcs, tables, calcValue, cellValue };
 }
 
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

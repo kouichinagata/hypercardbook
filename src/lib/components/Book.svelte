@@ -9,6 +9,7 @@
     import './verify-fields.css';
     import SignaturePad from '$lib/signature/SignaturePad.svelte';
     import { isVerifyDocument } from '$lib/signature/contract';
+    import { RemoteCalcTables } from '$lib/signature/remote-calc.svelte';
     import { evaluateCalcs, hasCalcs, replaceConfirmedCalcs } from '$lib/signature/calc';
     import { takeScripts } from '$lib/markdown-scripts';
     import { blankLineBreaks } from '$lib/card-html';
@@ -46,7 +47,10 @@
     });
 
     // Fields, signature slots and what happens when they are used: shared with Card
-    const verify = new VerifyView(() => ({ markdown, signer, onMarkdownChange, pages: true }));
+    // The documents an XLOOKUP reads by URL, read in the browser as the formulas name them
+    const remote = new RemoteCalcTables(() => id);
+    $effect(() => remote.load(markdown || ''));
+    const verify = new VerifyView(() => ({ markdown, signer, onMarkdownChange, pages: true, remote: remote.get }));
     let hasVerify = $derived(isVerifyDocument(markdown || ''));
 
     // Iframe postMessage connection states
@@ -540,7 +544,7 @@
 
     // A Verify document is shown with its fields and slots as HTML, numbered on the whole Markdown as the server does.
     // Without fields, a confirmed calc ({{MarkdownAIcalcConfirm:…}}) still shows its result.
-    let displayMarkdown = $derived(hasVerify ? verify.renderSlots(verify.renderFields()) : hasCalcs(markdown || '') ? replaceConfirmedCalcs(markdown, evaluateCalcs(markdown)) : markdown || '');
+    let displayMarkdown = $derived(hasVerify ? verify.renderSlots(verify.renderFields()) : hasCalcs(markdown || '') ? replaceConfirmedCalcs(markdown, evaluateCalcs(markdown, remote.get)) : markdown || '');
 
     $effect(() => {
         if (displayMarkdown) {
