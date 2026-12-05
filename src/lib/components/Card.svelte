@@ -7,6 +7,7 @@
     import { isVerifyDocument } from '$lib/signature/contract';
     import { cardStyles, renderCardHtml } from '$lib/card-html';
     import { VerifyView, type VerifySigner } from '$lib/signature/verify-view.svelte';
+    import { watchScripts } from '$lib/card-scripts';
 
     let {
         markdown = '',
@@ -26,6 +27,16 @@
         // Who may sign which slot, and how (see VerifySigner)
         signer?: VerifySigner;
     } = $props();
+
+    // The same id on the server and while hydrating: if the body is already in the page now, the server rendered it
+    // and the browser ran its scripts; a body mounted in the browser gets its scripts run by watchScripts
+    const bodyId = $props.id();
+    const renderedByServer = browser && !!document.querySelector(`[data-card-body="${bodyId}"]`);
+    let bodyEl = $state<HTMLElement | null>(null);
+
+    $effect(() => {
+        if (bodyEl) return watchScripts(bodyEl, renderedByServer);
+    });
 
     // Iframe postMessage connection states
     let iframeSource: MessageEventSource | null = null;
@@ -355,7 +366,7 @@
 
         <div class="card-webview-frame" class:mini-app={isMiniApp} data-theme-color={['white', 'black', 'blue', 'pink', 'gold'].includes(cardThemeColor) ? cardThemeColor : 'white'} style={!['white', 'black', 'blue', 'pink', 'gold'].includes(cardThemeColor) ? `background-color: ${cardThemeColor};` : ''} class:embed-mode={isEmbed}>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="card-webview-body verify-root markdown-body" onclick={verify.handleBodyClick} onchange={verify.handleBodyChange} oninput={verify.handleBodyInput}>
+            <div class="card-webview-body verify-root markdown-body" data-card-body={bodyId} bind:this={bodyEl} onclick={verify.handleBodyClick} onchange={verify.handleBodyChange} oninput={verify.handleBodyInput}>
                 {#if verifyDoc}
                     <div class="markdown-verify">{@html cardBodyHtml}</div>
                 {:else}

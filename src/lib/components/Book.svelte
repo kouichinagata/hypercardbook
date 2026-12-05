@@ -11,6 +11,7 @@
     import { isVerifyDocument } from '$lib/signature/contract';
     import { takeScripts } from '$lib/markdown-scripts';
     import { VerifyView, type VerifySigner } from '$lib/signature/verify-view.svelte';
+    import { watchScripts } from '$lib/card-scripts';
 
     let { 
         markdown = '', 
@@ -32,6 +33,15 @@
         onMarkdownChange?: (markdown: string) => void;
         signer?: VerifySigner;
     } = $props();
+
+    // The pages' <script> blocks run as on a Card page: the server's are run by the browser, the rest by watchScripts (see Card.svelte)
+    const rootId = $props.id();
+    const renderedByServer = browser && !!document.querySelector(`[data-book-root="${rootId}"]`);
+    let scriptRootEl = $state<HTMLElement | null>(null);
+
+    $effect(() => {
+        if (scriptRootEl) return watchScripts(scriptRootEl, renderedByServer);
+    });
 
     // Fields, signature slots and what happens when they are used: shared with Card
     const verify = new VerifyView(() => ({ markdown, signer, onMarkdownChange, pages: true }));
@@ -1476,7 +1486,7 @@
     });
 </script>
 
-<div class="book-workspace" data-theme={uiTheme} data-book-theme={['white', 'black', 'blue', 'pink', 'gold'].includes(themeColor) ? themeColor : 'black'} class:vertical-mode={viewMode === 'vertical'}>
+<div class="book-workspace" data-book-root={rootId} bind:this={scriptRootEl} data-theme={uiTheme} data-book-theme={['white', 'black', 'blue', 'pink', 'gold'].includes(themeColor) ? themeColor : 'black'} class:vertical-mode={viewMode === 'vertical'}>
     {#if showBackBtn}
         <button 
             id="backToShelfBtn"

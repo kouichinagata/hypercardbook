@@ -1,7 +1,7 @@
 <script lang="ts">
     import { isCardMarkdown } from '$lib/play-mode';
     import { isSameDocument, parseBookFrontmatter } from '$lib/book-frontmatter';
-    import { onDestroy, onMount, tick } from 'svelte';
+    import { onDestroy, onMount, tick, untrack } from 'svelte';
     import { page } from '$app/state';
     import { goto, invalidateAll } from '$app/navigation';
     import Book from '$lib/components/Book.svelte';
@@ -155,6 +155,32 @@
     // Smartphone layout: one pane at a time (Chat / Preview / Code)
     let isMobile = $state(false);
     let mobilePane = $state<'chat' | 'preview' | 'source'>('chat');
+
+    // Run pane: shows the Markdown as of when it was opened. Editing in Code does not touch it; showing Run again after
+    // the Code changed opens it anew (a fresh Card/Book, its scripts run again). While Run is shown, changes made there
+    // or by the AI appear at once. 🔁 opens it anew at any time.
+    let runMarkdown = $state(untrack(() => markdown));
+    let runKey = $state(0);
+    let runVisible = $derived(activeTab === 'preview' && !(isMobile && mobilePane === 'chat'));
+    let runWasVisible = false;
+
+    $effect(() => {
+        const visible = runVisible;
+        const md = markdown;
+        untrack(() => {
+            if (visible && md !== runMarkdown) {
+                if (!runWasVisible) runKey++;
+                runMarkdown = md;
+            }
+            runWasVisible = visible;
+        });
+    });
+
+    function reopenRun() {
+        showMobileMenu = false;
+        runMarkdown = markdown;
+        runKey++;
+    }
     let showMobileMenu = $state(false);
     let hasUnseenUpdate = $state(false);
     let lastSeenMarkdown = '';
@@ -2164,6 +2190,11 @@ ${markdown}
 
 
 {#snippet actionItems(labels: boolean)}
+    {#if activeTab === 'preview'}
+        <button class="card-action-btn tabs-action-btn" onclick={reopenRun} title="Reload">
+            🔁{#if labels}<span class="action-label">Reload</span>{/if}
+        </button>
+    {/if}
     {#if activeTab === 'source'}
         <button class="card-action-btn tabs-action-btn" onclick={() => { showMobileMenu = false; toggleMonaco(); }} disabled={!data.session?.user} title={useMonaco ? "Switch to Plain Text" : "Switch to Monaco Editor"}>
             {useMonaco ? '🔠' : '🆎'}{#if labels}<span class="action-label">{useMonaco ? 'Plain text editor' : 'Monaco editor'}</span>{/if}
@@ -2198,7 +2229,7 @@ ${markdown}
             <div class="mobile-pane-toggle" role="tablist">
                 <button role="tab" aria-selected={mobilePane === 'chat'} class:active={mobilePane === 'chat'} onclick={() => selectMobilePane('chat')}>Chat</button>
                 <button role="tab" aria-selected={mobilePane === 'preview'} class:active={mobilePane === 'preview'} onclick={() => selectMobilePane('preview')}>
-                    Preview{#if hasUnseenUpdate && mobilePane === 'chat'}<i class="update-dot"></i>{/if}
+                    Run{#if hasUnseenUpdate && mobilePane === 'chat'}<i class="update-dot"></i>{/if}
                 </button>
                 <button role="tab" aria-selected={mobilePane === 'source'} class:active={mobilePane === 'source'} onclick={() => selectMobilePane('source')}>
                     Code{#if hasUnseenUpdate && mobilePane === 'chat'}<i class="update-dot"></i>{/if}
@@ -2521,7 +2552,7 @@ ${markdown}
                     class:active={activeTab === 'preview'} 
                     onclick={() => activeTab = 'preview'}
                 >
-                    Preview
+                    Run
                 </button>
                 <button 
                     class="tab-btn" 
@@ -2538,15 +2569,16 @@ ${markdown}
 
         <div class="panel-body">
             <div class="preview-container" class:hidden={activeTab !== 'preview'}>
+                {#key runKey}
                 {#if mode === 'card'}
                     <div onclick={handleWebViewClick} role="presentation" class="preview-scroll-wrapper" style="width: 100%; height: 100%; overflow-y: auto;">
-                        <Card markdown={markdown} id={bookUuid || cardSlug} isEmbed={true} showNewTab={false} activePluginIds={activePluginIds} currentUserId={data.currentUserId} onMarkdownChange={applySignedMarkdown} {signer} />
+                        <Card markdown={runMarkdown} id={bookUuid || cardSlug} isEmbed={true} showNewTab={false} activePluginIds={activePluginIds} currentUserId={data.currentUserId} onMarkdownChange={applySignedMarkdown} {signer} />
                     </div>
                 {:else}
-                    {#if markdown}
+                    {#if runMarkdown}
                         <div onclick={handleWebViewClick} role="presentation" class="preview-scroll-wrapper" style="width: 100%; height: 100%; overflow-y: auto;">
                             <Book 
-                                {markdown} 
+                                markdown={runMarkdown} 
                                 id={bookUuid} 
                                 activePluginIds={activePluginIds} 
                                 bind:currentIndex={currentCardIndex} 
@@ -2565,6 +2597,7 @@ ${markdown}
                         </div>
                     {/if}
                 {/if}
+                {/key}
             </div>
             
             <textarea
