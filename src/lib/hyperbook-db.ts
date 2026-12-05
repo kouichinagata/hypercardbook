@@ -10,6 +10,7 @@
 import { parseBookFrontmatter } from './book-frontmatter.ts';
 import { isCardMarkdown } from './play-mode.ts';
 import { replaceFieldMarkers, scanFields, setFieldInMarkdown, type FieldMarker, type FieldValue } from './signature/fields.ts';
+import { evaluateCalcs } from './signature/calc.ts';
 
 const FRONTMATTER = /^---\s*\n[\s\S]*?\n---[ \t]*(?:\r?\n|$)/;
 const SEPARATOR = /^[ \t]*\*\*\*[ \t]*\r?$/;
@@ -61,7 +62,7 @@ function pageIndexes(s: Split, template: boolean): number[] {
 
 const argOf = (raw: string) => raw.match(/^\{\{\s*MarkdownAI[a-z]+(?:Confirm)?\s*:\s*([^\s{}=]+)/)?.[1];
 
-/** Fields are matched by kind and input format: input / input:date / input:XXX / check / radio / slider:0,100 / select / img. A button keeps nothing. */
+/** Fields are matched by kind and input format: input / input:date / input:XXX / check / radio / slider:0,100 / select / img / calc. A button keeps nothing. */
 export function fieldKey(f: FieldMarker): string | null {
     if (f.confirm || f.kind === 'button') return null;
     if (f.kind === 'input') {
@@ -77,6 +78,8 @@ function bareMarker(f: FieldMarker): string {
     if (f.kind === 'select') return f.raw.replace(/[ \t]*=[ \t]*x[ \t]*(?=\r?$)/gm, '');
     if (f.kind === 'slider') return `{{MarkdownAIslider:${f.range!.min},${f.range!.max}}}`;
     if (f.kind === 'button') return f.raw;
+    // A formula is part of the definition: every page starts with page 1's formula
+    if (f.kind === 'calc') return f.value ? `{{MarkdownAIcalc=${f.value}}}` : '{{MarkdownAIcalc}}';
     const arg = argOf(f.raw);
     if (f.kind === 'input') return arg ? `{{MarkdownAIinput:${arg}}}` : '{{MarkdownAIinput}}';
     return `{{MarkdownAI${f.kind}${arg === 'x' ? ':x' : ''}}}`;
@@ -154,6 +157,47 @@ export function fieldView(markdown: string): string {
 }
 
 /**
+ * The result of every calc marker of a view (see fieldView), by its position in the view (see calc.ts).
+ * In a template, a page after page 1 shows only the lines of page 1 that hold a field, so its calc fields are
+ * calculated on page 1's tables with that page's values put in, matched by kind, input format and order.
+ */
+export function calcResults(view: string): Map<number, string> {
+    const results = evaluateCalcs(view);
+    if (!isTemplateDb(view)) return results;
+    const s = split(view);
+    const pages = pageIndexes(s, true);
+    if (pages.length < 2) return results;
+    const page1 = s.raw[pages[0]];
+    const offsets: number[] = [];
+    let at = s.head.length;
+    s.raw.forEach((text, i) => {
+        offsets.push(at);
+        at += text.length + 1 + (s.seps[i]?.length ?? 0) + 1;
+    });
+    for (const i of pages.slice(1)) {
+        const fields = scanFields(s.raw[i]);
+        const queues = new Map<string, string[]>();
+        for (const f of fields) {
+            const key = fieldKey(f);
+            if (key) queues.set(key, [...(queues.get(key) ?? []), f.raw]);
+        }
+        const source = replaceFieldMarkers(page1, (f) => {
+            const key = fieldKey(f);
+            return (key && queues.get(key)?.shift()) || f.raw;
+        });
+        const sourceResults = evaluateCalcs(source);
+        const sourceCalcs = scanFields(source).filter((f) => fieldKey(f) === 'calc');
+        fields
+            .filter((f) => fieldKey(f) === 'calc')
+            .forEach((f, k) => {
+                const r = sourceCalcs[k] && sourceResults.get(sourceCalcs[k].start);
+                if (r !== undefined) results.set(offsets[i] + f.start, r);
+            });
+    }
+    return results;
+}
+
+/**
  * The stored form of a changed view (see fieldView). Pages whose fields did not change are kept exactly as stored.
  * Null when `view` is not a view of `before` (its pages differ).
  */
@@ -189,7 +233,7 @@ export function searchPages(markdown: string, keyword: string): { page: number; 
 
 /** The value a field in a request body holds; undefined when it says nothing (an unselected radio or select) */
 function bodyValue(f: FieldMarker): FieldValue | undefined {
-    if (f.kind === 'input' || f.kind === 'slider' || f.kind === 'img') return f.value ?? '';
+    if (f.kind === 'input' || f.kind === 'slider' || f.kind === 'img' || f.kind === 'calc') return f.value ?? '';
     if (f.kind === 'select') return f.selected! >= 0 ? String(f.selected) : undefined;
     if (f.kind === 'radio') return f.checked ? true : undefined;
     return f.checked;
@@ -322,9 +366,9 @@ export function updatePage(markdown: string, page: number, body: string): DbResu
     return withPage(markdown, view, at, filled.text);
 }
 
-/** `input(2)` / `input:date(1)` / `check(1)` / `slider:0,100(1)` / `img(1)` …: a field of a page by kind, input format and order */
+/** `input(2)` / `input:date(1)` / `check(1)` / `slider:0,100(1)` / `img(1)` / `calc(1)` …: a field of a page by kind, input format and order */
 export function parseFieldSelector(selector: string): { key: string; n: number } | null {
-    const m = selector.match(/^(input|check|radio|slider|select|img)(?::([^()\s]+))?\((\d+)\)$/);
+    const m = selector.match(/^(input|check|radio|slider|select|img|calc)(?::([^()\s]+))?\((\d+)\)$/);
     if (!m || Number(m[3]) < 1) return null;
     if (m[2] && m[1] !== 'input' && m[1] !== 'slider') return null;
     return { key: m[2] ? `${m[1]}:${m[2]}` : m[1], n: Number(m[3]) };

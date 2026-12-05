@@ -20,7 +20,13 @@
 //            deletes the button's page (after a confirmation). No Confirm version, no value.
 //   img      {{MarkdownAIimg}}: an image upload. The changeable version keeps the image's URL: {{MarkdownAIimg=https://…/photo.png}}.
 //            Confirm replaces {{MarkdownAIimgConfirm}} with a Markdown image: ![](https://…/photo.png).
-export type FieldKind = 'input' | 'check' | 'radio' | 'slider' | 'select' | 'button' | 'img';
+//   calc     {{MarkdownAIcalc=B2*C2}}: a formula (see formula.ts); its result is shown and recalculated. The changeable version
+//            keeps the formula after `=`. {{MarkdownAIcalcConfirm}}: the formula is entered once; Confirm makes it
+//            {{MarkdownAIcalcConfirm:B2*C2}}, which keeps the formula (it is no longer a field) and is still recalculated.
+//            A formula has no spaces. See calc.ts for the cells of a table.
+import { validateFormula } from './formula.ts';
+
+export type FieldKind = 'input' | 'check' | 'radio' | 'slider' | 'select' | 'button' | 'img' | 'calc';
 export type InputSpec = { type: 'text' | 'digits'; length: number | null; fixed: boolean } | { type: 'date' } | { type: 'time' } | { type: 'textarea' };
 export type FieldValue = string | boolean;
 
@@ -35,7 +41,7 @@ export type FieldMarker = {
     raw: string;
     checked: boolean;
     input?: InputSpec;
-    /** Changeable input: the saved text as the user typed it (a date as YYYY-MM-DD), '' when nothing is saved. Slider: the number. Img: the image URL */
+    /** Changeable input: the saved text as the user typed it (a date as YYYY-MM-DD), '' when nothing is saved. Slider: the number. Img: the image URL. Calc: the formula */
     value?: string;
     /** Slider only */
     range?: { min: number; max: number };
@@ -62,6 +68,35 @@ const SENT_AT = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2} \(UTC[+-]\d{2}:\d{2}\)$/;
 // An image URL that cannot break the Markdown around it (an image link, a table cell, the marker)
 const IMG_URL = /^https?:\/\/[^\s()<>{}|"'\\]+$/;
 const CODE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g;
+// A calc marker: `=` keeps the formula of the changeable version, `:` the formula of a confirmed one (it may hold = < >)
+const CALC = /\{\{\s*MarkdownAIcalc(Confirm)?(?:\s*([:=])\s*([^\s{}|]*))?\s*\}\}/g;
+
+export type CalcMarker = { start: number; end: number; formula: string; field: boolean };
+
+/**
+ * Every calc marker outside code: the changeable ones and {{MarkdownAIcalcConfirm}} are fields (field: true; formula '' when none),
+ * a confirmed {{MarkdownAIcalcConfirm:B2*C2}} only keeps its formula. Other forms are not calc markers.
+ */
+export function scanCalcMarkers(markdown: string): CalcMarker[] {
+    const out: CalcMarker[] = [];
+    let offset = 0;
+    markdown.split(CODE).forEach((part, i) => {
+        if (i % 2 === 0) {
+            for (const m of part.matchAll(CALC)) {
+                const confirm = !!m[1];
+                const sep = m[2];
+                const formula = m[3] ?? '';
+                const start = offset + m.index!;
+                const end = start + m[0].length;
+                if (!confirm && sep !== ':') out.push({ start, end, formula, field: true });
+                else if (confirm && sep === undefined) out.push({ start, end, formula: '', field: true });
+                else if (confirm && sep === ':' && formula) out.push({ start, end, formula, field: false });
+            }
+        }
+        offset += part.length;
+    });
+    return out;
+}
 
 export function inputSpecOf(arg: string | undefined): InputSpec | null {
     // No argument: an ordinary text field, no length limit
@@ -149,6 +184,14 @@ export function scanFields(markdown: string): FieldMarker[] {
         }
         offset += part.length;
     });
+    for (const c of scanCalcMarkers(markdown)) {
+        if (!c.field) continue;
+        const confirm = /^\{\{\s*MarkdownAIcalcConfirm/.test(markdown.slice(c.start, c.end));
+        if (fields.some((f) => f.kind === 'select' && c.start >= f.start && c.start < f.end)) continue;
+        const field: FieldMarker = { index: -1, kind: 'calc', confirm, start: c.start, end: c.end, line: markdown.slice(0, c.start).split('\n').length - 1, raw: markdown.slice(c.start, c.end), checked: false };
+        if (!confirm) field.value = c.formula;
+        fields.push(field);
+    }
     fields.sort((a, b) => a.start - b.start);
     fields.forEach((f, n) => (f.index = n));
     let changeable = 0;
@@ -264,7 +307,7 @@ function inputToSaved(spec: InputSpec, value: string): string {
 function changeableMarker(field: FieldMarker, saved: string | null): string {
     const name = `MarkdownAI${field.kind}`;
     if (field.kind === 'slider') return `{{${name}:${field.range!.min},${field.range!.max}=${saved}}}`;
-    if (field.kind === 'img') return saved ? `{{${name}=${saved}}}` : `{{${name}}}`;
+    if (field.kind === 'img' || field.kind === 'calc') return saved ? `{{${name}=${saved}}}` : `{{${name}}}`;
     if (field.kind === 'input') {
         const arg = field.raw.match(/:\s*([^\s{}=]+)/)?.[1];
         const head = arg ? `${name}:${arg}` : name;
@@ -315,6 +358,12 @@ export function setFieldInMarkdown(markdown: string, index: number, value: Field
         if (!target.confirm && value === '') replacements.set(index, changeableMarker(target, null));
         else if (!IMG_URL.test(value)) return null;
         else replacements.set(index, target.confirm ? `![](${value})` : changeableMarker(target, value));
+    } else if (target.kind === 'calc') {
+        if (typeof value !== 'string') return null;
+        // Emptying a changeable formula removes it; Confirm keeps the formula after `:`, where it can no longer be changed
+        if (!target.confirm && value === '') replacements.set(index, changeableMarker(target, null));
+        else if (validateFormula(value)) return null;
+        else replacements.set(index, target.confirm ? `{{MarkdownAIcalcConfirm:${value}}}` : changeableMarker(target, value));
     } else if (target.kind === 'input') {
         if (typeof value !== 'string') return null;
         // Emptying a changeable input clears its saved value
@@ -352,7 +401,7 @@ export function changeableValues(markdown: string): (FieldValue | null)[] {
 
 /** A changeable field's value: text for an input / slider / select (the item number), null when nothing is set; checked for a check box / radio */
 function currentValue(f: FieldMarker): FieldValue | null {
-    if (f.kind === 'input' || f.kind === 'slider' || f.kind === 'img') return f.value ? f.value : null;
+    if (f.kind === 'input' || f.kind === 'slider' || f.kind === 'img' || f.kind === 'calc') return f.value ? f.value : null;
     if (f.kind === 'select') return f.selected! >= 0 ? String(f.selected) : null;
     return f.checked;
 }
@@ -372,7 +421,7 @@ export function applyChangeableValues(markdown: string, values: unknown): string
         const field = scanFields(out).find((f) => f.changeable === n)!;
         // Unchanged values are left as they are (a value written by hand need not fit the field)
         if (value === currentValue(field)) continue;
-        if (field.kind === 'input' || field.kind === 'slider' || field.kind === 'select' || field.kind === 'img') {
+        if (field.kind === 'input' || field.kind === 'slider' || field.kind === 'select' || field.kind === 'img' || field.kind === 'calc') {
             if (value === null) continue;
             if (typeof value !== 'string') return null;
         } else if (typeof value !== 'boolean') return null;

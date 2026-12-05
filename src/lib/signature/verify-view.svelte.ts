@@ -5,7 +5,9 @@
 import { tick } from 'svelte';
 import { isComplete, signSlotKinds, replaceSignMarkers, changeableSignKinds, replaceChangeableSigns, replaceSignedImages, replaceStampImages, type SignKind } from './markers';
 import { replaceFieldMarkers, validateInput, scanFields, setFieldInMarkdown, changeableValues, applyChangeableValues, isImageUrl, type FieldMarker } from './fields';
-import { deletePage, fieldStore, fieldView, insertPage, pageOfLine } from '../hyperbook-db';
+import { validateFormula } from './formula';
+import { replaceConfirmedCalcs } from './calc';
+import { calcResults, deletePage, fieldStore, fieldView, insertPage, pageOfLine } from '../hyperbook-db';
 
 // Who may sign which slot, and how: sign() returns the new Markdown (the server has already saved it).
 // `changeable`: a {{MarkdownAIverify}} slot (signed again any number of times); `fields`: the changeable field values, saved with the signature.
@@ -199,6 +201,13 @@ export class VerifyView {
             if ((box as HTMLInputElement).checked) this.keepChangeable(index, true);
         } else if (field.kind === 'slider' || field.kind === 'select') {
             if (box.value !== '') this.keepChangeable(index, box.value);
+        } else if (field.kind === 'calc') {
+            const problem = box.value === '' ? null : validateFormula(box.value);
+            if (problem) {
+                alert(problem);
+                return;
+            }
+            this.keepChangeable(index, box.value);
         } else {
             const problem = box.value === '' ? null : validateInput(field.input!, box.value);
             if (problem) {
@@ -263,6 +272,14 @@ export class VerifyView {
                 return;
             }
             this.saveField(Number(picked.dataset.field), true);
+        } else if (field.kind === 'calc') {
+            const value = (slotEl.querySelector('input') as HTMLInputElement).value;
+            const problem = value === '' ? 'Enter a formula.' : validateFormula(value);
+            if (problem) {
+                alert(problem);
+                return;
+            }
+            this.saveField(index, value);
         } else {
             const box = slotEl.querySelector('input, textarea') as HTMLInputElement | HTMLTextAreaElement;
             const problem = validateInput(field.input!, box.value);
@@ -394,7 +411,17 @@ export class VerifyView {
         return `![](${url})<span class="field-slot field-img" data-field="${n}">${file}<button type="button" class="field-img-upload"${off}>${uploading ? 'Uploading…' : 'Change'}</button>${last}</span>`;
     }
 
-    #renderChangeableField(field: FieldMarker): string {
+    /** A calc result, shown as text */
+    #calcHtml(result: string | undefined): string {
+        return `<span class="field-calc">${attr(result ?? '')}</span>`;
+    }
+
+    /** A formula box: a changeable calc keeps its formula in it, a Confirm calc starts empty */
+    #formulaHtml(field: FieldMarker, off: string): string {
+        return `<input class="field-input field-formula" type="text" value="${attr(field.value ?? '')}" placeholder="B2*C2" spellcheck="false" autocomplete="off"${off}>`;
+    }
+
+    #renderChangeableField(field: FieldMarker, results: Map<number, string>): string {
         const off = this.changeableLive ? '' : ' disabled';
         const n = field.index;
         const slot = (inner: string) => `<span class="field-slot" data-field="${n}" data-changeable="1">${inner}</span>`;
@@ -405,6 +432,7 @@ export class VerifyView {
         // Mailto changes nothing, so anyone can use it at any time
         if (field.kind === 'button') return `<button type="button" class="field-mailto" data-field="${n}">Mailto</button>`;
         if (field.kind === 'img') return this.#imgHtml(field);
+        if (field.kind === 'calc') return slot(`${this.#formulaHtml(field, off)}${this.#calcHtml(results.get(field.start))}`);
         if (field.kind === 'slider') return slot(this.#sliderHtml(field, off));
         if (field.kind === 'select') return slot(this.#selectHtml(field, off));
         if (field.kind === 'check') return slot(`<input class="field-toggle" type="checkbox"${field.checked ? ' checked' : ''}${off}>`);
@@ -418,8 +446,8 @@ export class VerifyView {
         return slot(`<input class="field-input" type="text" value="${attr(value)}"${maxlength}${spec.type === 'digits' ? ' inputmode="numeric" pattern="[0-9]*"' : ''}${off}>`);
     }
 
-    #renderField(field: FieldMarker): string {
-        if (!field.confirm) return this.#renderChangeableField(field);
+    #renderField(field: FieldMarker, results: Map<number, string>): string {
+        if (!field.confirm) return this.#renderChangeableField(field, results);
         const off = this.fieldsLive ? '' : ' disabled';
         const n = field.index;
         // A check box or radio is followed by its label, so its Confirm button goes at the end of the label (see placeOkButtons)
@@ -433,6 +461,7 @@ export class VerifyView {
         if (field.kind === 'button') return `<span class="field-slot" data-field="${n}"><button type="button" class="field-mailto"${off}>Mailto</button></span>`;
         if (field.kind === 'img') return this.#imgHtml(field);
         const ok = `<button type="button" class="field-ok"${off}>Confirm</button>`;
+        if (field.kind === 'calc') return `<span class="field-slot" data-field="${n}">${this.#formulaHtml(field, off)}${ok}</span>`;
         if (field.kind === 'slider') return `<span class="field-slot" data-field="${n}">${this.#sliderHtml(field, off)}${ok}</span>`;
         if (field.kind === 'select') return `<span class="field-slot" data-field="${n}">${this.#selectHtml(field, off)}${ok}</span>`;
         const spec = field.input!;
@@ -474,7 +503,18 @@ export class VerifyView {
 
     /** The view (frontmatter included) with every field replaced by its HTML; fields are numbered on the whole view, as the server does */
     renderFields(): string {
-        return this.#placeOkButtons(replaceFieldMarkers(this.view, (f) => this.#renderField(f)));
+        // Results are calculated on the view as it is; a confirmed calc (not a field) is held by a mark meanwhile
+        const results = calcResults(this.view);
+        const confirmed: string[] = [];
+        const marked = replaceConfirmedCalcs(this.view, results, (r) => `\u0000CALC${confirmed.push(r) - 1}\u0000`);
+        const byStart = new Map<number, string>();
+        const fields = scanFields(this.view);
+        scanFields(marked).forEach((f, i) => {
+            const r = results.get(fields[i].start);
+            if (r !== undefined) byStart.set(f.start, r);
+        });
+        const html = this.#placeOkButtons(replaceFieldMarkers(marked, (f) => this.#renderField(f, byStart)));
+        return html.replace(/\u0000CALC(\d+)\u0000/g, (_m, n) => this.#calcHtml(confirmed[Number(n)]));
     }
 
     /** Seals, signatures and signature slots as HTML (slots are numbered in order, so pass the text with the frontmatter removed only) */

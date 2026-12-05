@@ -278,7 +278,7 @@
     let verifyDoc = $derived(isVerifyDocument(markdown));
 
     // Fields are numbered on the whole Markdown, as the server does
-    let cardBodyHtml = $derived(markdown ? renderCardHtml(verify.renderFields(), { verifyDoc, slots: (md) => verify.renderSlots(md) }) : '');
+    let cardBodyHtml = $derived(markdown ? renderCardHtml(verify.renderFields(), { slots: (md) => verify.renderSlots(md) }) : '');
 
     // Trigger mermaid rendering when card content updates
     $effect(() => {

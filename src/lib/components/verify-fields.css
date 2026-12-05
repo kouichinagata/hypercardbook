@@ -112,3 +112,12 @@
     gap: 6px;
     vertical-align: bottom;
 }
+.verify-root .field-formula {
+    width: 9em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.verify-root .field-calc {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    align-self: center;
+}

@@ -15,6 +15,29 @@ export function cardStyles(markdown: string): string {
     return styles;
 }
 
+const TABLE_SEPARATOR = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+
+/** True when the text ends with the last row of a Markdown table (lines with |, one of them a separator line |---|) */
+export function endsWithTable(text: string): boolean {
+    const lines = text.split('\n');
+    let i = lines.length - 1;
+    while (i >= 0 && lines[i].trim() !== '' && lines[i].includes('|')) {
+        if (i < lines.length - 1 && lines[i].includes('-') && TABLE_SEPARATOR.test(lines[i])) return true;
+        i--;
+    }
+    return false;
+}
+
+/**
+ * Book: the <br> that stand for blank lines, placed after `before`. After a table they stand on their own
+ * between blank lines (as a Card always places them), so the table ends there and the text after it is not
+ * read as more table rows.
+ */
+export function blankLineBreaks(before: string, count: number): string {
+    const breaks = '<br>'.repeat(count);
+    return endsWithTable(before) ? `\n\n${breaks}\n\n` : `${breaks}\n`;
+}
+
 export function getEmbedUrl(url: string): string {
     if (!url) return '';
     if (url.includes('tiktok.com')) {
@@ -44,9 +67,9 @@ export function getEmbedUrl(url: string): string {
 
 /**
  * The Card body as HTML, without its front matter and <style> blocks (see cardStyles); its scripts come last.
- * `slots` turns the signature markers into HTML (Verify documents, in the viewer); `verifyDoc` spaces blocks with CSS, not <br>.
+ * `slots` turns the signature markers into HTML (Verify documents, in the viewer).
  */
-export function renderCardHtml(markdown: string, options: { verifyDoc?: boolean; slots?: (md: string) => string } = {}): string {
+export function renderCardHtml(markdown: string, options: { slots?: (md: string) => string } = {}): string {
     if (!markdown) return '';
     let cleanMd = markdown.replace(FRONTMATTER, '').trim();
     cleanMd = cleanMd.replace(STYLE_LINE, '').replace(STYLE_BLOCK, '');
@@ -64,8 +87,8 @@ export function renderCardHtml(markdown: string, options: { verifyDoc?: boolean;
         return line;
     }).join('\n');
 
-    // A Verify document spaces its blocks with CSS margins, not with injected <br>
-    if (!options.verifyDoc) processed = processed.replace(/\n{2,}/g, (match: string, offset: number, string: string) => {
+    // Blank lines become <br>, in every Card (a Verify document too)
+    processed = processed.replace(/\n{2,}/g, (match: string, offset: number, string: string) => {
         if (((string.substring(0, offset).match(/^\s*(```|~~~)/gm) || []).length % 2) === 1 || /(```|~~~)$/.test(string.substring(0, offset).trimEnd())) return match;
         const before = string.substring(0, offset).trimEnd();
         const after = string.substring(offset + match.length).trimStart();

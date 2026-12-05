@@ -38,3 +38,14 @@ test('renderCardHtml turns video lines into embeds and books/ paths into absolut
     assert.ok(html.includes('<iframe src="https://www.youtube.com/embed/abc" allowfullscreen>'));
     assert.ok(html.includes('src="/books/a.png"'));
 });
+
+test('Book blank lines: <br> as before, but after a table they stand alone so the table ends', async () => {
+    const { blankLineBreaks, endsWithTable } = await import('../src/lib/card-html.ts');
+    const table = 'Intro\n\n| a | b |\n|---|---|\n| 1 | 2 |';
+    assert.equal(endsWithTable(table), true);
+    assert.equal(endsWithTable('Some | text'), false);
+    assert.equal(endsWithTable('| a | b |'), false);
+    assert.equal(blankLineBreaks('Text', 1), '<br>\n');
+    assert.equal(blankLineBreaks('Text', 2), '<br><br>\n');
+    assert.equal(blankLineBreaks(table, 1), '\n\n<br>\n\n');
+});

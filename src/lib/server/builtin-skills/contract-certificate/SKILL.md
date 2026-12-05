@@ -34,6 +34,7 @@ description: "MarkdownAI Verify で、署名して確定する契約書・証明
 | `{{MarkdownAIsliderConfirm:1,10}}` | 数字 |
 | `{{MarkdownAIselectConfirm}}` + Markdown のリスト + `{{/MarkdownAIselectConfirm}}` | 選んだ項目 |
 | `{{MarkdownAIimgConfirm}}` | アップロードした画像（`![](https://…/photo.png)`） |
+| `{{MarkdownAIcalcConfirm}}`（式の書き方は `verify-ui` Skill の `MarkdownAIcalc` と同じ） | `{{MarkdownAIcalcConfirm:B2*C2}}`：式はもう変えられず、結果が表示され、再計算は続きます |
 | `{{MarkdownAIbuttonConfirm:mailto:a@example.com}}` | 「Sent by email to … on …」 |
 
 何度でも書き換えられる入力欄（`Confirm` なし）も混ぜられます。書き方は `verify-ui` Skill と同じです。

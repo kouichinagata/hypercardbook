@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluateFormula, formatValue, validateFormula } from '../src/lib/signature/formula.ts';
+import { evaluateCalcs, replaceConfirmedCalcs } from '../src/lib/signature/calc.ts';
+import { applyChangeableValues, changeableValues, hasConfirmFields, scanFields, setFieldInMarkdown } from '../src/lib/signature/fields.ts';
+import { isTemplate, isVerifyDocument } from '../src/lib/signature/contract.ts';
+import { calcResults, fieldStore, fieldView, insertPage, updateField } from '../src/lib/hyperbook-db.ts';
+
+const results = (md: string) => [...evaluateCalcs(md).values()];
+const f = (src: string) => formatValue(evaluateFormula(src, () => null));
+
+test('formulas: arithmetic, brackets, comparisons and the ten functions', () => {
+    assert.equal(f('1+2*3'), '7');
+    assert.equal(f('(1+2)*3'), '9');
+    assert.equal(f('-2*-3'), '6');
+    assert.equal(f('10/4'), '2.5');
+    assert.equal(f('0.1+0.2'), '0.3');
+    assert.equal(f('1000*20'), '20,000');
+    assert.equal(f('-1234567.5'), '-1,234,567.5');
+    assert.equal(f('1>=1'), 'TRUE');
+    assert.equal(f('1<>1'), 'FALSE');
+    assert.equal(f('2=2'), 'TRUE');
+    assert.equal(f('SUM(1,2,3)'), '6');
+    assert.equal(f('AVERAGE(1,2,3,4)'), '2.5');
+    assert.equal(f('MAX(1,5,3)'), '5');
+    assert.equal(f('MIN(4,-2,3)'), '-2');
+    assert.equal(f('COUNT(1,2,"a")'), '2');
+    assert.equal(f('ROUND(2.5)'), '3');
+    assert.equal(f('ROUND(-2.5)'), '-3');
+    assert.equal(f('ROUND(1.005,2)'), '1.01');
+    assert.equal(f('ROUND(1234,-2)'), '1,200');
+    assert.equal(f('ROUNDUP(1.21,1)'), '1.3');
+    assert.equal(f('ROUNDUP(-1.21,1)'), '-1.3');
+    assert.equal(f('ROUNDDOWN(1.29,1)'), '1.2');
+    assert.equal(f('ABS(-7)'), '7');
+    assert.equal(f('IF(6000>=5000,1,0)'), '1');
+    assert.equal(f('IF(1<0,"OK","NG")'), 'NG');
+    assert.equal(f('sum(1,2)'), '3');
+});
+
+test('formula errors are shown as Excel shows them', () => {
+    assert.equal(f('1/0'), '#DIV/0!');
+    assert.equal(f('NOPE(1)'), '#NAME?');
+    assert.equal(f('"a"+1'), '#VALUE!');
+    assert.equal(f('1+'), '#ERROR!');
+    assert.equal(validateFormula('B2 * C2'), 'A formula cannot contain spaces.');
+    assert.equal(validateFormula('B2*'), 'Check the formula.');
+    assert.equal(validateFormula('IF(D2>=5000,1,0)'), null);
+});
+
+test('the spec example: row 1 is the header line, as in Excel', () => {
+    const md = [
+        '| 商品名 | 単価 | 数量 | 金額 |',
+        '|---|---:|---:|---:|',
+        '| 商品A | 1000 | {{MarkdownAIinput=2}} | {{MarkdownAIcalc=B2*C2}} |',
+        '| 商品B | 2000 | {{MarkdownAIinput=3}} | {{MarkdownAIcalc=B3*C3}} |',
+        '| 合計 | | | {{MarkdownAIcalc=SUM(D2:D3)}} |'
+    ].join('\n');
+    assert.deepEqual(results(md), ['2,000', '6,000', '8,000']);
+    // A changed input is recalculated, through the other calcs too
+    const changed = setFieldInMarkdown(md, 2, '5')!;
+    assert.deepEqual(results(changed), ['2,000', '10,000', '12,000']);
+});
+
+test('row 1 holds data too; numbers with commas count; text is skipped by ranges', () => {
+    const md = '| 1,000 | 2 |\n|---|---|\n| x | 3 |\n| {{MarkdownAIcalc=A1*B1}} | {{MarkdownAIcalc=SUM(B1:B2)}} |';
+    assert.deepEqual(results(md), ['2,000', '5']);
+    // A calc in a sum is its unrounded result
+    assert.deepEqual(results('| a |\n|---|\n| 1 |\n| {{MarkdownAIcalc=A2/3}} |\n| {{MarkdownAIcalc=A3*3}} |'), ['0.333333333333333', '1']);
+});
+
+test('each table is its own: tables in the middle of a document, and references outside a table', () => {
+    const md = [
+        '# Title',
+        '',
+        'Some text.',
+        '',
+        '| a | b |',
+        '|---|---|',
+        '| 2 | {{MarkdownAIcalc=A2*10}} |',
+        '',
+        'More text {{MarkdownAIcalc=1+1}} and {{MarkdownAIcalc=A1}}.',
+        '',
+        '| a | b |',
+        '|---|---|',
+        '| 7 | {{MarkdownAIcalc=A2*10}} |',
+        '```',
+        '| {{MarkdownAIcalc=1+1}} |',
+        '```'
+    ].join('\n');
+    assert.deepEqual(results(md), ['20', '2', '#REF!', '70']);
+    assert.deepEqual(results('| a |\n|---|\n| {{MarkdownAIcalc=Z9}} |'), ['#REF!']);
+    assert.deepEqual(results('| a | b |\n|---|---|\n| {{MarkdownAIcalc=B2}} | {{MarkdownAIcalc=A2}} |'), ['#CYCLE!', '#CYCLE!']);
+});
+
+test('only input values and written numbers are calculated; an unconfirmed Confirm input is empty, a confirmed one is its text', () => {
+    const md = '| a | b | c |\n|---|---|---|\n| {{MarkdownAIinputConfirm}} | {{MarkdownAIslider:0,100=50}} | {{MarkdownAIcalc=A2+B2+1}} |';
+    assert.deepEqual(results(md), ['1']);
+    assert.deepEqual(results(setFieldInMarkdown(md, 0, '4')!), ['5']);
+});
+
+test('calc is a field: changeable keeps its formula after =, Confirm keeps it after : and is then not a field', () => {
+    const md = 'A {{MarkdownAIcalc=1+1}} B {{MarkdownAIcalcConfirm}}';
+    const fields = scanFields(md);
+    assert.deepEqual(fields.map((x) => [x.kind, x.confirm, x.value]), [['calc', false, '1+1'], ['calc', true, undefined]]);
+    assert.equal(isVerifyDocument(md), true);
+    assert.equal(isTemplate(md), true);
+    assert.equal(hasConfirmFields(md), true);
+    assert.equal(setFieldInMarkdown(md, 0, '2*3'), 'A {{MarkdownAIcalc=2*3}} B {{MarkdownAIcalcConfirm}}');
+    assert.equal(setFieldInMarkdown(md, 0, ''), 'A {{MarkdownAIcalc}} B {{MarkdownAIcalcConfirm}}');
+    assert.equal(setFieldInMarkdown(md, 0, '2 * 3'), null);
+    const confirmed = setFieldInMarkdown(md, 1, 'IF(1>=1,10,0)')!;
+    assert.equal(confirmed, 'A {{MarkdownAIcalc=1+1}} B {{MarkdownAIcalcConfirm:IF(1>=1,10,0)}}');
+    assert.equal(scanFields(confirmed).length, 1);
+    assert.equal(hasConfirmFields(confirmed), false);
+    assert.deepEqual(results(confirmed), ['2', '10']);
+    assert.equal(replaceConfirmedCalcs(confirmed, evaluateCalcs(confirmed)), 'A {{MarkdownAIcalc=1+1}} B 10');
+    // A formula with = < > stays whole in the changeable marker too
+    assert.deepEqual(scanFields('{{MarkdownAIcalc=IF(A1<>2,1,0)}}')[0].value, 'IF(A1<>2,1,0)');
+});
+
+test('changeable formulas are saved with a signature like the other changeable values', () => {
+    const md = '{{MarkdownAIinput=2}} {{MarkdownAIcalc=1+1}}';
+    assert.deepEqual(changeableValues(md), ['2', '1+1']);
+    assert.equal(applyChangeableValues(md, ['2', '3*3']), '{{MarkdownAIinput=2}} {{MarkdownAIcalc=3*3}}');
+    assert.equal(applyChangeableValues(md, ['2', '3 * 3']), null);
+});
+
+test('template DB: pages after page 1 are calculated on page 1\'s table with their own values, and stay cards', () => {
+    const md = [
+        '---',
+        'title: Orders',
+        'db_mode: template',
+        '---',
+        '| 商品名 | 単価 | 数量 | 金額 |',
+        '|---|---:|---:|---:|',
+        '| 商品A | 1000 | {{MarkdownAIinput=2}} | {{MarkdownAIcalc=B2*C2}} |',
+        '| 送料 | 500 | | 500 |',
+        '| 合計 | | | {{MarkdownAIcalc=SUM(D2:D3)}} |',
+        '***',
+        '{{MarkdownAIinput=5}}',
+        '***',
+        ''
+    ].join('\n');
+    const view = fieldView(md);
+    const r = calcResults(view);
+    const calcs = scanFields(view).filter((x) => x.kind === 'calc');
+    assert.deepEqual(calcs.map((c) => r.get(c.start)), ['2,000', '2,500', '5,000', '5,500']);
+    // Page 2 shows only the lines with fields, not the whole table
+    assert.ok(!view.split('***')[1].includes('送料'));
+    // A new page starts with page 1's formulas
+    const added = insertPage(md, 2);
+    assert.ok(added.ok);
+    const v2 = fieldView(added.ok ? added.markdown : '');
+    const r2 = calcResults(v2);
+    assert.deepEqual(scanFields(v2).filter((x) => x.kind === 'calc').map((c) => r2.get(c.start)), ['2,000', '2,500', '5,000', '5,500', '0', '500']);
+    // Changing a value on page 2 keeps the stored form and recalculates
+    const changed = fieldStore(md, setFieldInMarkdown(view, 3, '1')!)!;
+    const v3 = fieldView(changed);
+    const r3 = calcResults(v3);
+    assert.deepEqual(scanFields(v3).filter((x) => x.kind === 'calc').map((c) => r3.get(c.start)), ['2,000', '2,500', '1,000', '1,500']);
+    // calc(1) in the HTTP API sets a page's formula
+    const api = updateField(md, 2, 'calc(1)', '{{MarkdownAIcalc=B2*C2*2}}');
+    assert.ok(api.ok);
+});

@@ -9,7 +9,9 @@
     import './verify-fields.css';
     import SignaturePad from '$lib/signature/SignaturePad.svelte';
     import { isVerifyDocument } from '$lib/signature/contract';
+    import { evaluateCalcs, hasCalcs, replaceConfirmedCalcs } from '$lib/signature/calc';
     import { takeScripts } from '$lib/markdown-scripts';
+    import { blankLineBreaks } from '$lib/card-html';
     import { VerifyView, type VerifySigner } from '$lib/signature/verify-view.svelte';
     import { watchScripts } from '$lib/card-scripts';
 
@@ -536,8 +538,9 @@
     let continuousLoadedCount = $state(CONTINUOUS_BATCH_SIZE);
     let continuousScrollFrame: number | null = null;
 
-    // A Verify document is shown with its fields and slots as HTML, numbered on the whole Markdown as the server does
-    let displayMarkdown = $derived(hasVerify ? verify.renderSlots(verify.renderFields()) : markdown || '');
+    // A Verify document is shown with its fields and slots as HTML, numbered on the whole Markdown as the server does.
+    // Without fields, a confirmed calc ({{MarkdownAIcalcConfirm:…}}) still shows its result.
+    let displayMarkdown = $derived(hasVerify ? verify.renderSlots(verify.renderFields()) : hasCalcs(markdown || '') ? replaceConfirmedCalcs(markdown, evaluateCalcs(markdown)) : markdown || '');
 
     $effect(() => {
         if (displayMarkdown) {
@@ -870,7 +873,8 @@
             if (before.endsWith('>') || after.startsWith('<') || after === '') {
                 return match;
             }
-            return '<br>'.repeat(match.length - 1) + '\n';
+            // After a table the <br> stand on their own lines, so the table ends there (see blankLineBreaks)
+            return blankLineBreaks(before, match.length - 1);
         });
         
         let html = marked.parse(processed) as string;

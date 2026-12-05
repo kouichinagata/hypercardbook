@@ -8,6 +8,7 @@ import { loadCardSource } from '$lib/server/card-source';
 import { stripFrontmatter } from '$lib/book-frontmatter';
 import { cardStyles, renderCardHtml } from '$lib/card-html';
 import { isVerifyDocument } from '$lib/signature/contract';
+import { evaluateCalcs, replaceConfirmedCalcs } from '$lib/signature/calc';
 
 // A Card loaded with <script src>, import or <link rel="stylesheet"> is served as its source, as JavaScript or CSS,
 // without its YAML front matter (slug, title, is_public... stay usable on such a Card).
@@ -34,7 +35,8 @@ function cardFragment(markdown: string): string | null {
     // Fields and signatures work with the Card viewer only
     if (isVerifyDocument(markdown)) return null;
     const styles = cardStyles(markdown);
-    return (styles ? `<style>\n${styles}</style>\n` : '') + renderCardHtml(markdown);
+    // A confirmed calc ({{MarkdownAIcalcConfirm:…}}) is not a field: its result is shown here too
+    return (styles ? `<style>\n${styles}</style>\n` : '') + renderCardHtml(replaceConfirmedCalcs(markdown, evaluateCalcs(markdown)));
 }
 
 async function cardSourceResponse(event: Parameters<Handle>[0]['event']): Promise<Response | null> {

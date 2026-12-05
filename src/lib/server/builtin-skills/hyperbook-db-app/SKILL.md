@@ -21,7 +21,7 @@ description: "HyperBook DB を共有データベースとして読み書きす�
 | 削除 | `DELETE ?action=delete&page=3` | なし | `{ ok, pages, version }` |
 
 - ページ番号は 1 から。テンプレートの1ページ目は項目の定義で、消せません。
-- 1項目の指定は「種類(順番)」：`input(1)`、`input:date(1)`、`input:textarea(1)`、`check(1)`、`radio(2)`、`select(1)`、`slider:0,100(1)`。
+- 1項目の指定は「種類(順番)」：`input(1)`、`input:date(1)`、`input:textarea(1)`、`check(1)`、`radio(2)`、`select(1)`、`slider:0,100(1)`、`calc(1)`（計算式。値は式そのもの：`{{MarkdownAIcalc=B2*C2}}`）。
 - テンプレートに送る本文は、1ページ目と同じ種類の入力欄を同じ順番で、値付きで書きます。書かなかった項目は変わりません。
 - 失敗すると `{ error }` と HTTP ステータスが返ります。必ず表示します。1分に120回までです（超えると 429）。
 
