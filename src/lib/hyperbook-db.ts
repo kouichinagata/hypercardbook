@@ -92,7 +92,7 @@ function bareMarker(f: FieldMarker): string {
 // reference); adding or deleting a page in the middle renumbers the rows in every formula, as inserting or deleting a row in Excel.
 
 /** The text with the formula of each calc marker rewritten (see rewriteRows) */
-function rewriteFormulas(text: string, rewrite: (r1: number, r2: number, single: boolean) => [number, number] | null): string {
+function rewriteFormulas(text: string, rewrite: Parameters<typeof rewriteRows>[1]): string {
     let out = text;
     for (const c of scanCalcMarkers(text).reverse()) {
         if (!c.formula) continue;
@@ -103,10 +103,14 @@ function rewriteFormulas(text: string, rewrite: (r1: number, r2: number, single:
     return out;
 }
 
-/** Formulas copied `delta` rows down (B1*C1 → B4*C4 for 3) */
+/** Formulas copied `delta` rows down (B1*C1 → B4*C4 for 3); an absolute row ($B$1) stays, as in Excel */
 function copyRows(text: string, delta: number): string {
     if (!delta) return text;
-    return rewriteFormulas(text, (a, b) => (a + delta < 1 || b + delta < 1 ? null : [a + delta, b + delta]));
+    return rewriteFormulas(text, (a, b, _single, [absA, absB]) => {
+        const x = absA ? a : a + delta;
+        const y = absB ? b : b + delta;
+        return x < 1 || y < 1 ? null : [x, y];
+    });
 }
 
 /** Formulas after a row is inserted at `row`: rows from it on move down, a range across it grows */
@@ -227,7 +231,7 @@ export function calcResults(view: string): Map<number, string> {
         if (known !== undefined) return known;
         if (busy.has(f)) return { error: '#CYCLE!' };
         busy.add(f);
-        const v = evaluateFormula(f.value, read);
+        const v = evaluateFormula(f.value, read, rows.length);
         busy.delete(f);
         memo.set(f, v);
         return v;
@@ -237,7 +241,7 @@ export function calcResults(view: string): Map<number, string> {
         for (const c of scanCalcMarkers(s.raw[i])) {
             if (!c.formula) continue;
             const col = rows[n].findIndex((f) => f.start === c.start);
-            results.set(offsets[i] + c.start, formatValue(col >= 0 ? read(col, n + 1) : evaluateFormula(c.formula, read)));
+            results.set(offsets[i] + c.start, formatValue(col >= 0 ? read(col, n + 1) : evaluateFormula(c.formula, read, rows.length)));
         }
     });
     return results;

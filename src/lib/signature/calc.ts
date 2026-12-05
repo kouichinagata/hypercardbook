@@ -86,12 +86,13 @@ export function evaluateCalcs(markdown: string): Map<number, string> {
         if (busy.has(c.start)) return { error: '#CYCLE!' };
         busy.add(c.start);
         const table = locate(c.start);
+        // Outside a table a whole column (D:D) reads one cell, so it is #REF! like any other reference
         const v = evaluateFormula(c.formula, (col, row) => {
             if (!table) return { error: '#REF!' };
             const cells = table.rows[row - 1];
             if (!cells || col < 0 || col >= table.rows[0].length) return { error: '#REF!' };
             return cells[col] ? cellValue(cells[col]) : null;
-        });
+        }, table ? table.rows.length : 1);
         busy.delete(c.start);
         memo.set(c.start, v);
         return v;

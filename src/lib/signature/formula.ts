@@ -1,5 +1,5 @@
 // The formula of a {{MarkdownAIcalc}} field: + - * / with brackets, comparisons (= <> < > <= >=), numbers, "text",
-// cell references (B2) and ranges (D2:D5) as in Excel, and SUM AVERAGE MAX MIN COUNT ROUND ROUNDUP ROUNDDOWN ABS IF.
+// cell references (B2, $B$2) and ranges (D2:D5, D:D for a whole column) as in Excel, and SUM AVERAGE MAX MIN COUNT ROUND ROUNDUP ROUNDDOWN ABS IF.
 // A formula has no spaces. Errors are shown as Excel shows them: #DIV/0! #REF! #VALUE! #NAME? #NUM!, and #CYCLE! for a
 // formula that refers to itself. See calc.ts for the cells of a Markdown table.
 
@@ -20,16 +20,22 @@ type Node =
 /** Reads a cell of the table: column 0 = A, row 1 = the table's first line */
 export type CellReader = (col: number, row: number) => CalcValue;
 
-const TOKEN = /(\d+(?:\.\d+)?|\.\d+)|("[^"]*")|([A-Za-z]+\d+(?::[A-Za-z]+\d+)?)|([A-Za-z][A-Za-z0-9]*)(?=\()|(#REF!)|(<=|>=|<>|[-+*/=<>(),])/y;
+// A cell may be absolute ($B$2, $B2, B$2): $ only matters when a template DB copies a formula to another row
+const TOKEN = /(\d+(?:\.\d+)?|\.\d+)|("[^"]*")|(\$?[A-Za-z]+\$?\d+(?::\$?[A-Za-z]+\$?\d+)?)|(\$?[A-Za-z]+:\$?[A-Za-z]+)|([A-Za-z][A-Za-z0-9]*)(?=\()|(#REF!)|(<=|>=|<>|[-+*/=<>(),])/y;
 
 export const isError = (v: unknown): v is CalcError => typeof v === 'object' && v !== null && !Array.isArray(v) && 'error' in v;
 const err = (error: string): CalcError => ({ error });
 
 function cellOf(ref: string): { col: number; row: number } {
-    const m = ref.match(/^([A-Za-z]+)(\d+)$/)!;
+    const m = ref.replace(/\$/g, '').match(/^([A-Za-z]+)(\d+)$/)!;
+    return { col: colOf(m[1]), row: Number(m[2]) };
+}
+
+/** A column's number: A = 0 */
+function colOf(letters: string): number {
     let col = 0;
-    for (const ch of m[1].toUpperCase()) col = col * 26 + (ch.charCodeAt(0) - 64);
-    return { col: col - 1, row: Number(m[2]) };
+    for (const ch of letters.replace(/\$/g, '').toUpperCase()) col = col * 26 + (ch.charCodeAt(0) - 64);
+    return col - 1;
 }
 
 function tokenize(src: string): string[] | null {
@@ -105,11 +111,16 @@ export function parseFormula(src: string): Node | null {
         if (tok.startsWith('"')) return { t: 'str', v: tok.slice(1, -1) };
         // A reference to a deleted row, as Excel writes it
         if (tok === '#REF!') return { t: 'err', e: tok };
-        if (/^[A-Za-z]+\d+:/.test(tok)) {
+        // A whole column (D:D, B:D): every row, counted when the formula is calculated (see evaluateFormula)
+        if (/^\$?[A-Za-z]+:\$?[A-Za-z]+$/.test(tok)) {
+            const [p, q] = tok.split(':').map(colOf);
+            return { t: 'range', c1: Math.min(p, q), r1: 1, c2: Math.max(p, q), r2: Infinity };
+        }
+        if (/^\$?[A-Za-z]+\$?\d+:/.test(tok)) {
             const [p, q] = tok.split(':').map(cellOf);
             return { t: 'range', c1: Math.min(p.col, q.col), r1: Math.min(p.row, q.row), c2: Math.max(p.col, q.col), r2: Math.max(p.row, q.row) };
         }
-        if (/^[A-Za-z]+\d+$/.test(tok) && peek() !== '(') return { t: 'ref', ...cellOf(tok) };
+        if (/^\$?[A-Za-z]+\$?\d+$/.test(tok) && peek() !== '(') return { t: 'ref', ...cellOf(tok) };
         if (/^[A-Za-z]/.test(tok) && peek() === '(') {
             take();
             const args: Node[] = [];
@@ -134,17 +145,18 @@ export function parseFormula(src: string): Node | null {
 }
 
 /**
- * The formula with the rows of its cell references and ranges rewritten (text in "…" is left alone). `rewrite` gets the
- * two rows as written (the same row twice for a single cell) and returns the new ones, or null when the cells are gone:
- * the reference is then written #REF!, as in Excel.
+ * The formula with the rows of its cell references and ranges rewritten (text in "…" and whole columns D:D are left
+ * alone; $ stays where it is). `rewrite` gets the two rows as written (the same row twice for a single cell) and which
+ * of them are absolute ($), and returns the new ones, or null when the cells are gone: the reference is then written
+ * #REF!, as in Excel.
  */
-export function rewriteRows(src: string, rewrite: (r1: number, r2: number, single: boolean) => [number, number] | null): string {
-    return src.replace(/("[^"]*")|([A-Za-z]+)(\d+)(?::([A-Za-z]+)(\d+))?/g, (m, str, c1, r1, c2, r2) => {
+export function rewriteRows(src: string, rewrite: (r1: number, r2: number, single: boolean, absolute: [boolean, boolean]) => [number, number] | null): string {
+    return src.replace(/("[^"]*")|(\$?[A-Za-z]+)(\$?)(\d+)(?::(\$?[A-Za-z]+)(\$?)(\d+))?/g, (m, str, c1, d1, r1, c2, d2, r2) => {
         if (str) return m;
         const single = c2 === undefined;
-        const out = rewrite(Number(r1), single ? Number(r1) : Number(r2), single);
+        const out = rewrite(Number(r1), single ? Number(r1) : Number(r2), single, [!!d1, single ? !!d1 : !!d2]);
         if (!out) return '#REF!';
-        return single ? `${c1}${out[0]}` : `${c1}${out[0]}:${c2}${out[1]}`;
+        return single ? `${c1}${d1}${out[0]}` : `${c1}${d1}${out[0]}:${c2}${d2}${out[1]}`;
     });
 }
 
@@ -179,10 +191,20 @@ function round(x: number, digits: number, mode: 'near' | 'up' | 'down'): number 
     return (Math.sign(x) * r) / f;
 }
 
-export function evaluateFormula(src: string, read: CellReader): CalcValue {
+/** `rows`: how many rows the cells have (a table's lines, a template DB's pages), for whole columns (D:D) */
+export function evaluateFormula(src: string, read: CellReader, rows = 0): CalcValue {
     const tree = parseFormula(src);
     if (!tree) return err('#ERROR!');
-    return evaluate(tree, read);
+    return evaluate(withRows(tree, rows), read);
+}
+
+/** The tree with each whole column ending at the last row */
+function withRows(node: Node, rows: number): Node {
+    if (node.t === 'range') return node.r2 === Infinity ? { ...node, r2: rows } : node;
+    if (node.t === 'neg') return { ...node, a: withRows(node.a, rows) };
+    if (node.t === 'bin') return { ...node, a: withRows(node.a, rows), b: withRows(node.b, rows) };
+    if (node.t === 'fn') return { ...node, args: node.args.map((a) => withRows(a, rows)) };
+    return node;
 }
 
 function evaluate(node: Node, read: CellReader): CalcValue {

@@ -47,7 +47,7 @@ Comments: {{MarkdownAIinput:textarea}}
 | `{{MarkdownAIselect}}` + Markdown のリスト + `{{/MarkdownAIselect}}` | 選択肢 |
 | `{{MarkdownAIbutton:mailto}}` / `{{MarkdownAIbutton:mailto:a@example.com,b@example.com}}` | Card の内容を本文にしてメールアプリを開くボタン |
 | `{{MarkdownAIimg}}` | 画像。アップロードすると、その画像が通常の Markdown 画像と同じように表示され、変更・削除もできます（表の中でも使えます）。保存される値は画像の URL：`{{MarkdownAIimg=https://…/photo.png}}` |
-| `{{MarkdownAIcalc=B2*C2}}` | 計算式。結果が表示され、式は画面から何度でも変えられます。表のセルを Excel と同じ A1 形式で参照します（表の1行目＝ヘッダー行が1行目、`\|---\|` の行は数えません）。範囲 `D2:D5`、`+ - * /`、括弧、比較 `= <> < > <= >=`、関数 SUM / AVERAGE / MAX / MIN / COUNT / ROUND / ROUNDUP / ROUNDDOWN / ABS / IF。計算に使うのは、セルに書いた数値と `{{MarkdownAIinput}}` の値です。式にスペースは書けません |
+| `{{MarkdownAIcalc=B2*C2}}` | 計算式。結果が表示され、式は画面から何度でも変えられます。表のセルを Excel と同じ A1 形式で参照します（表の1行目＝ヘッダー行が1行目、`\|---\|` の行は数えません）。絶対参照 `$B$2`（`$B2`、`B$2` も可）、範囲 `D2:D5`、列全体 `D:D`（その表の D 列すべて）、`+ - * /`、括弧、比較 `= <> < > <= >=`、関数 SUM / AVERAGE / MAX / MIN / COUNT / ROUND / ROUNDUP / ROUNDDOWN / ABS / IF。計算に使うのは、セルに書いた数値と `{{MarkdownAIinput}}` の値です。式にスペースは書けません |
 | `{{MarkdownAIbutton:new}}` / `{{MarkdownAIbutton:delete}}` | HyperBook 専用。そのページの次に新しいページを追加するボタン / 確認のあとそのページを削除するボタン（Card では押せません） |
 | `{{MarkdownAIverify}}` / `{{myMarkdownAIverify}}` / `{{your MarkdownAIverify}}` | 手書きサイン（だれでも / 作った本人 / 相手）。何度でも書き直せます |
 

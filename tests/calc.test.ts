@@ -200,3 +200,70 @@ test('template DB: a cell is a page\'s field (row = page, column = field), and e
     // calc(1) in the HTTP API sets a page's formula
     assert.ok(updateField(md, 2, 'calc(1)', '{{MarkdownAIcalc=B2*C2*2}}').ok);
 });
+
+test('absolute references ($B$2) and whole columns (D:D) in a table', () => {
+    assert.equal(validateFormula('SUM($D$2:$D$100)'), null);
+    assert.equal(validateFormula('$B2*B$2'), null);
+    assert.equal(validateFormula('SUM(D:D)'), null);
+    const md = [
+        '| Item | Price | Qty | Amount | Total |',
+        '|---|---:|---:|---:|---:|',
+        '| A | 1000 | {{MarkdownAIinput=2}} | {{MarkdownAIcalc=$B$2*C2}} | {{MarkdownAIcalc=SUM(D:D)}} |',
+        '| B | 2000 | 3 | {{MarkdownAIcalc=B3*$C$3}} | {{MarkdownAIcalc=SUM($D$2:$D3)}} |',
+        '| C | 500 | 1 | {{MarkdownAIcalc=SUM(D:D)}} | {{MarkdownAIcalc=SUM(B:C)}} |'
+    ].join('\n');
+    // The header line is text and is skipped; a whole column in its own column refers to itself
+    assert.deepEqual(results(md), ['2,000', '#CYCLE!', '6,000', '8,000', '#CYCLE!', '3,506']);
+    // Outside a table a whole column is a reference like any other: #REF!
+    assert.deepEqual(results('{{MarkdownAIcalc=SUM(D:D)}}'), ['#REF!']);
+});
+
+test('template DB: SUM(D:D) is every page\'s total on every page, and $ keeps a row when a formula is copied', () => {
+    const md = [
+        '---',
+        'title: Orders',
+        'db_mode: template',
+        '---',
+        'Item: {{MarkdownAIinput}}',
+        '',
+        'Price: {{MarkdownAIinput=0}}',
+        '',
+        'Qty: {{MarkdownAIinput=0}}',
+        '',
+        'Amount: {{MarkdownAIcalc=B1*C1}}',
+        '',
+        'Total: {{MarkdownAIcalc=SUM(D:D)}}',
+        '',
+        'Rate: {{MarkdownAIcalc=B1*$C$2}}',
+        '***',
+        '{{MarkdownAIinput=Item A}}',
+        '',
+        '{{MarkdownAIinput=1000}}',
+        '',
+        '{{MarkdownAIinput=2}}',
+        '***',
+        '{{MarkdownAIinput=Item B}}',
+        '',
+        '{{MarkdownAIinput=2000}}',
+        '',
+        '{{MarkdownAIinput=3}}',
+        ''
+    ].join('\n');
+    const calcsOf = (m: string) => {
+        const view = fieldView(m);
+        const r = calcResults(view);
+        return scanFields(view).filter((x) => x.kind === 'calc').map((c) => r.get(c.start));
+    };
+    // Every page shows the same total; B?*$C$2 reads page 2's Qty on every page
+    assert.deepEqual(calcsOf(md), ['0', '8,000', '0', '2,000', '8,000', '2,000', '6,000', '8,000', '4,000']);
+    // A page added at the end is counted, and its formulas keep D:D and $C$2
+    const added = addPage(md, '{{MarkdownAIinput=Item C}}\n{{MarkdownAIinput=500}}\n{{MarkdownAIinput=1}}');
+    assert.ok(added.ok);
+    const a = added.ok ? added.markdown : '';
+    assert.ok(a.includes('{{MarkdownAIcalc=B4*C4}}') && a.includes('{{MarkdownAIcalc=B4*$C$2}}'));
+    assert.deepEqual(calcsOf(a).filter((_, i) => i % 3 === 1), ['8,500', '8,500', '8,500', '8,500']);
+    // Inserting a page above row 2 moves an absolute row too, as inserting a row in Excel
+    const inserted = insertPage(md, 1);
+    assert.ok(inserted.ok && inserted.markdown.includes('Rate: {{MarkdownAIcalc=B1*$C$3}}'));
+    assert.ok(inserted.ok && inserted.markdown.includes('Total: {{MarkdownAIcalc=SUM(D:D)}}'));
+});
