@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { adminClient, applyField, applyPageAction, applySignature, storeFieldImage } from '$lib/server/signatures';
+import { adminClient, applyField, applyPageAction, applySignature } from '$lib/server/signatures';
 import { isTemplate } from '$lib/signature/contract';
 import { documentSecret } from '$lib/server/paperoboDocuments';
 import { verifyDocumentTicket } from '$lib/server/paperoboDocumentTicket';
@@ -41,11 +41,6 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
         const actor = userId && userId === book.user_id ? ({ type: 'owner', userId } as const) : ({ type: 'guest' } as const);
         const done = await applyField(admin, { bookId: book.id, index: body.index, value: body.value, actor });
         return done.ok ? json(done) : json({ error: done.error }, { status: done.status });
-    }
-    // A {{MarkdownAIimg}} field's image: kept in the owner's storage; the field is then set with its URL as usual
-    if (body.image !== undefined) {
-        const done = await storeFieldImage(admin, { ownerId: book.user_id, markdown: row?.markdown_content || '', image: body.image });
-        return done.ok ? json({ url: done.url }) : json({ error: done.error }, { status: done.status });
     }
     // A HyperBook's New / Delete page buttons: used by the same people as the fields
     if (body.pageAction) {

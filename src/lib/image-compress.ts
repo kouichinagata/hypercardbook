@@ -1,5 +1,5 @@
 // An image file made smaller before it is uploaded: at most 1200px on the longer side, as WebP.
-// Used by the workspace's image upload and by MarkdownAIimg fields on the public card / book pages.
+// Used by the workspace's image upload.
 export function compressImage(file: File): Promise<Blob> {
     return new Promise((resolve, reject) => {
         const img = new Image();
@@ -38,24 +38,3 @@ export function compressImage(file: File): Promise<Blob> {
     });
 }
 
-/**
- * A {{MarkdownAIimg}} field's image from the public card / book page: made smaller here, then sent to the page's sign endpoint,
- * which keeps it in the document owner's storage (the person filling it in may not be logged in). Returns the image URL.
- */
-export async function postFieldImage(signUrl: string, file: File, headers: Record<string, string> = {}): Promise<string> {
-    const blob = await compressImage(file);
-    const image = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('Could not read the image.'));
-        reader.readAsDataURL(blob);
-    });
-    const res = await fetch(signUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...headers },
-        body: JSON.stringify({ image })
-    });
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok || typeof out.url !== 'string') throw new Error(out.error || 'Could not upload the image.');
-    return out.url;
-}

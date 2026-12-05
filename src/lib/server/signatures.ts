@@ -194,31 +194,6 @@ export async function applyPageAction(
     return { ok: true, markdown: done.markdown, version: saved.version };
 }
 
-const FIELD_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
-
-/**
- * A {{MarkdownAIimg}} field's image sent from the public card / book page (the person filling it in may not be logged in):
- * re-encoded as WebP (anything that is not an image is refused) and kept in the document owner's storage. Returns its URL.
- */
-export async function storeFieldImage(admin: SupabaseClient, input: { ownerId: string; markdown: string; image: unknown }): Promise<{ ok: true; url: string } | { ok: false; status: number; error: string }> {
-    // Only a document with an image field takes images
-    if (!scanFields(fieldView(input.markdown)).some((f) => f.kind === 'img')) return { ok: false, status: 400, error: 'This document has no image field.' };
-    const match = typeof input.image === 'string' ? input.image.match(/^data:image\/[a-z0-9.+-]+;base64,([A-Za-z0-9+/=]+)$/i) : null;
-    if (!match) return { ok: false, status: 400, error: 'Invalid image.' };
-    const source = Buffer.from(match[1], 'base64');
-    if (source.length > FIELD_IMAGE_MAX_BYTES) return { ok: false, status: 413, error: 'The image is too large (4 MB at most).' };
-    let bytes: Buffer;
-    try {
-        bytes = await sharp(source).rotate().resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
-    } catch {
-        return { ok: false, status: 400, error: 'That file is not an image.' };
-    }
-    const path = `${input.ownerId}/fields/${randomUUID()}.webp`;
-    const { error } = await admin.storage.from(BUCKET).upload(path, bytes, { contentType: 'image/webp', cacheControl: '31536000', upsert: false });
-    if (error) return { ok: false, status: 500, error: 'Could not store the image.' };
-    return { ok: true, url: admin.storage.from(BUCKET).getPublicUrl(path).data.publicUrl };
-}
-
 export type StampMode = 'stamp' | 'both';
 export type StampOutcome =
     | { ok: true; markdown: string; version: number; slot: number; mode: StampMode; complete: boolean; remaining: number }

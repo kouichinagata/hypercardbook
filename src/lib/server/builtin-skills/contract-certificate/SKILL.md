@@ -33,7 +33,7 @@ description: "MarkdownAI Verify で、署名して確定する契約書・証明
 | `{{MarkdownAIradioConfirm}}`（続けて書いた行が1グループ） | ◉（選んだもの）/ ○ |
 | `{{MarkdownAIsliderConfirm:1,10}}` | 数字 |
 | `{{MarkdownAIselectConfirm}}` + Markdown のリスト + `{{/MarkdownAIselectConfirm}}` | 選んだ項目 |
-| `{{MarkdownAIimgConfirm}}` | アップロードした画像（`![](https://…/photo.png)`） |
+| `{{MarkdownAIimgConfirm}}` | 入力した URL の画像（`![](https://…/photo.png)`）。確定されるのは URL だけで、URL の先の画像は確定後に変わることがあります |
 | `{{MarkdownAIcalcConfirm}}`（式の書き方は `verify-ui` Skill の `MarkdownAIcalc` と同じ） | `{{MarkdownAIcalcConfirm:B2*C2}}`：式はもう変えられず、結果が表示され、再計算は続きます |
 | `{{MarkdownAIbuttonConfirm:mailto:a@example.com}}` | 「Sent by email to … on …」 |
 

@@ -479,8 +479,6 @@
             return out.markdown as string;
         },
         canFill: () => !!data.session?.user && !!bookUuid,
-        // {{MarkdownAIimg}} fields use the workspace's own image upload
-        uploadImage: (file: File) => processAndUploadImage(file),
         fill: async (index: number, value: string | boolean) => {
             await flushAutoSave();
             const res = await fetch('/api/sign', {

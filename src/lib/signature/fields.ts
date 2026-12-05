@@ -18,7 +18,7 @@
 //            sent once, and is then replaced with "Sent by email to taro@example.com on 2026/11/22 10:30 (UTC+09:00)".
 //            {{MarkdownAIbutton:new}} / {{MarkdownAIbutton:delete}}: in a HyperBook, adds a page right after the button's page /
 //            deletes the button's page (after a confirmation). No Confirm version, no value.
-//   img      {{MarkdownAIimg}}: an image upload. The changeable version keeps the image's URL: {{MarkdownAIimg=https://…/photo.png}}.
+//   img      {{MarkdownAIimg}}: an image link (only the URL is kept; the image itself may change). The changeable version keeps the image's URL: {{MarkdownAIimg=https://…/photo.png}}.
 //            Confirm replaces {{MarkdownAIimgConfirm}} with a Markdown image: ![](https://…/photo.png).
 //   calc     {{MarkdownAIcalc=B2*C2}}: a formula (see formula.ts); its result is shown and recalculated. The changeable version
 //            keeps the formula after `=`. {{MarkdownAIcalcConfirm}}: the formula is entered once; Confirm makes it
