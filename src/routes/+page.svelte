@@ -17,6 +17,8 @@
     import { activePromotionFromUser, effectivePlanFromUser } from '$lib/plan';
     import { DDC_CLASSES } from '$lib/ddc';
     import { SKILL_DESCRIPTION_MAX, normalizeSkillName, serializeSkillMd, validateSkill, type SkillFile } from '$lib/skill-md';
+    import { driver } from 'driver.js';
+    import 'driver.js/dist/driver.css';
 
     let { data } = $props();
 
@@ -262,6 +264,55 @@
 
     // Onboarding & Localization states
     let showOnboardingModal = $state(false);
+
+    // One-popover guide on the prompt form, shown until the user keeps "Don't show this again" checked.
+    const GUIDE_DONE_KEY = 'hcb_tour_done';
+    function maybeShowGuide() {
+        if (!data.currentUserId || showOnboardingModal) return;
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('prompt') || params.has('launch_robo') || params.has('mini_app_select') || documentSelection) return;
+        try {
+            if (localStorage.getItem(GUIDE_DONE_KEY) === '1') return;
+        } catch {
+            return;
+        }
+        const target = document.getElementById('tour-prompt');
+        if (!target) return;
+        let dontShowAgain = false;
+        const guide = driver({
+            showProgress: false,
+            showButtons: ['next'],
+            doneBtnText: 'OK',
+            popoverClass: 'hcb-guide-popover',
+            steps: [{
+                element: target,
+                popover: {
+                    description:
+                        '<p>With AI, you can create in Card mode (web documents) or Book mode (slides and book-style Markdown).</p>' +
+                        '<p>Press New without entering a prompt to open the Markdown editor (the Monaco editor in Card mode).</p>',
+                    side: 'bottom',
+                    align: 'center'
+                }
+            }],
+            onPopoverRender: (popover) => {
+                const label = document.createElement('label');
+                label.className = 'hcb-guide-dont-show';
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = dontShowAgain;
+                checkbox.addEventListener('change', () => { dontShowAgain = checkbox.checked; });
+                label.append(checkbox, document.createTextNode(" Don't show this again"));
+                popover.footer.insertBefore(label, popover.footer.firstChild);
+            },
+            onDestroyed: () => {
+                try {
+                    if (dontShowAgain) localStorage.setItem(GUIDE_DONE_KEY, '1');
+                    else localStorage.removeItem(GUIDE_DONE_KEY);
+                } catch {}
+            }
+        });
+        guide.drive();
+    }
     let onboardingNickname = $state('');
     let onboardingLanguage = $state('en');
 
@@ -388,6 +439,8 @@
             }
         }
 
+        tick().then(maybeShowGuide);
+
         // Subscribe to realtime changes on the books table to auto-refresh bookshelf
         // (Removed to prevent high database egress from auto-refreshing markdown content)
 
@@ -420,6 +473,7 @@
             });
             if (error) throw error;
             showOnboardingModal = false;
+            tick().then(maybeShowGuide);
             currentLanguage = onboardingLanguage;
             localStorage.setItem('reader-lang', onboardingLanguage);
             await invalidateAll();
@@ -2441,7 +2495,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         </h1>
         <p class="subtitle">Markdown is all you need!</p>
 
-        <form bind:this={formEl} onsubmit={handleSubmit} class="prompt-form">
+        <form bind:this={formEl} onsubmit={handleSubmit} class="prompt-form" id="tour-prompt">
             <div class="prompt-textarea-wrapper">
                 <textarea
                     bind:this={textareaEl}
@@ -4582,6 +4636,23 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         gap: 8px;
     }
 
+    :global(.hcb-guide-popover) {
+        color-scheme: light;
+    }
+    :global(.hcb-guide-popover .driver-popover-description p) {
+        margin: 0 0 8px;
+    }
+    :global(.hcb-guide-popover .driver-popover-footer) {
+        justify-content: space-between;
+        align-items: center;
+    }
+    :global(.hcb-guide-dont-show) {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 13px;
+        cursor: pointer;
+    }
     .mode-toggle-container {
         display: flex;
         background: rgba(0, 0, 0, 0.6);
