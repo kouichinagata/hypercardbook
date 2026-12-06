@@ -37,6 +37,8 @@ description: "MarkdownAI Verify で、署名して確定する契約書・証明
 | `{{MarkdownAIcalcConfirm}}`（式の書き方は `verify-ui` Skill の `MarkdownAIcalc` と同じ） | `{{MarkdownAIcalcConfirm:B2*C2}}`：式はもう変えられず、結果が表示され、再計算は続きます |
 | `{{MarkdownAIbuttonConfirm:mailto:a@example.com}}` | 「Sent by email to … on …」 |
 
+input・img・calc の Confirm 版は、`=` の後に初期値を書けます：`{{MarkdownAIinputConfirm=Taro}}`、`{{MarkdownAIinputConfirm:date=2026/12/06}}`、`{{MarkdownAIimgConfirm=https://…/photo.png}}`、`{{MarkdownAIcalcConfirm=B3*C3}}`。初期値が入った状態で表示されますが、Confirm を押すまでは確定しません（最後の署名の前に、すべて確定が必要です）。calc の初期値の式は、確定前から計算され、表の他のセルからも使えます。
+
 何度でも書き換えられる入力欄（`Confirm` なし）も混ぜられます。書き方は `verify-ui` Skill と同じです。
 
 ## 例

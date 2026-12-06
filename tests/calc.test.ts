@@ -99,10 +99,28 @@ test('only input values and written numbers are calculated; an unconfirmed Confi
     assert.deepEqual(results(setFieldInMarkdown(md, 0, '4')!), ['5']);
 });
 
+test('a Confirm calc and Confirm input start with their = values, which are calculated until Confirm', () => {
+    const md = [
+        '| Item | Price | Qty | Amount |',
+        '|---|---:|---:|---:|',
+        '| A | 1000 | {{MarkdownAIinput=2}} | {{MarkdownAIcalc=B2*C2}} |',
+        '| B | 2000 | {{MarkdownAIinputConfirm=3}} | {{MarkdownAIcalcConfirm=B3*C3}} |',
+        '| Subtotal | | | {{MarkdownAIcalc=SUM(D2:D3)}} |'
+    ].join('\n');
+    const calc = scanFields(md).filter((x) => x.kind === 'calc');
+    assert.deepEqual(calc.map((x) => [x.confirm, x.value]), [[false, 'B2*C2'], [true, 'B3*C3'], [false, 'SUM(D2:D3)']]);
+    assert.equal(hasConfirmFields(md), true);
+    assert.deepEqual(results(md), ['2,000', '6,000', '8,000']);
+    const index = scanFields(md).findIndex((x) => x.kind === 'calc' && x.confirm);
+    const confirmed = setFieldInMarkdown(md, index, 'B3*C3')!;
+    assert.match(confirmed, /\| \{\{MarkdownAIcalcConfirm:B3\*C3\}\} \|/);
+    assert.deepEqual(results(confirmed), ['2,000', '6,000', '8,000']);
+});
+
 test('calc is a field: changeable keeps its formula after =, Confirm keeps it after : and is then not a field', () => {
     const md = 'A {{MarkdownAIcalc=1+1}} B {{MarkdownAIcalcConfirm}}';
     const fields = scanFields(md);
-    assert.deepEqual(fields.map((x) => [x.kind, x.confirm, x.value]), [['calc', false, '1+1'], ['calc', true, undefined]]);
+    assert.deepEqual(fields.map((x) => [x.kind, x.confirm, x.value]), [['calc', false, '1+1'], ['calc', true, '']]);
     assert.equal(isVerifyDocument(md), true);
     assert.equal(isTemplate(md), true);
     assert.equal(hasConfirmFields(md), true);

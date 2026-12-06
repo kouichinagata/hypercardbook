@@ -8,6 +8,7 @@
     import { aiRequestHeaders } from '$lib/ai-model';
     import './verify-fields.css';
     import SignaturePad from '$lib/signature/SignaturePad.svelte';
+    import SkillDialog from '$lib/signature/SkillDialog.svelte';
     import { isVerifyDocument } from '$lib/signature/contract';
     import { RemoteCalcTables } from '$lib/signature/remote-calc.svelte';
     import { evaluateCalcs, hasCalcs, replaceConfirmedCalcs } from '$lib/signature/calc';
@@ -1756,6 +1757,17 @@
     <SignaturePad
         onsave={(result) => verify.saveSignature(verify.signingSlot!, result)}
         oncancel={() => verify.cancelSigning()}
+    />
+{/if}
+
+{#if verify.skillDialog}
+    <SkillDialog
+        skill={verify.skillDialog.skill}
+        variable={verify.skillDialog.variable}
+        prompt={verify.skillDialog.prompt}
+        run={(prompt, signal) => verify.runSkill(prompt, signal)}
+        apply={(result) => verify.applySkill(result)}
+        onclose={() => verify.closeSkill()}
     />
 {/if}
 

@@ -208,3 +208,14 @@ Photo: {{MarkdownAIimg}}
     assert.ok(added.ok);
     if (added.ok) assert.match(dbPages(added.markdown)[2], /hanako\.png/);
 });
+
+test('template DB: a skill button is on every page, keeps nothing and is not a cell', async () => {
+    const md = '---\ndb_mode: template\n---\nName {{MarkdownAIinput}}\nret = {{MarkdownAIskill:greet="Say hello"}}\nTotal {{MarkdownAIcalc=A1}}\n***\n{{MarkdownAIinput=Taro}}\n***\n';
+    const view = fieldView(md);
+    const skills = scanFields(view).filter((f) => f.kind === 'skill');
+    assert.deepEqual(skills.map((f) => f.variable), ['ret', 'ret']);
+    // Page 2 stores only its value; the button comes from page 1
+    assert.equal(fieldStore(md, view), md);
+    const { calcResults } = await import('../src/lib/hyperbook-db.ts');
+    assert.deepEqual([...calcResults(view).values()], ['', 'Taro']);
+});

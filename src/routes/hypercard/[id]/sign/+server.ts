@@ -1,6 +1,11 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { adminClient, applyField, applyPageAction, applySignature } from '$lib/server/signatures';
+import { adminClient, applyField, applyPageAction, applySignature, applySkillMarkdown } from '$lib/server/signatures';
+import { isSkillApplyToken, runSkillForButton, skillApplyToken, skillEventStream } from '$lib/server/skill-run';
+import { scanFields } from '$lib/signature/fields';
+import { fieldView } from '$lib/hyperbook-db';
+import { resolveTextAi } from '$lib/server/ai-text';
+import { effectivePlanFromUser, isProPlan } from '$lib/plan';
 import { isTemplate } from '$lib/signature/contract';
 import { documentSecret } from '$lib/server/paperoboDocuments';
 import { verifyDocumentTicket } from '$lib/server/paperoboDocumentTicket';
@@ -47,6 +52,52 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
         const actor = userId && userId === book.user_id ? ({ type: 'owner', userId } as const) : ({ type: 'guest' } as const);
         const done = await applyPageAction(admin, { bookId: book.id, action: body.pageAction, page: body.page, actor });
         return done.ok ? json(done) : json({ error: done.error }, { status: done.status });
+    }
+    // A skill button: used by the same people as the fields, logged in, since it runs the pressing user's own Skill.
+    // Run: the Skill (named in the stored document) gets the prompt from the dialog and the whole stored document; the
+    // result comes back with a token, and Apply writes it only with that token, while the document is still that version.
+    if (body.skill === 'run' || body.skill === 'apply') {
+        const session = locals.session;
+        if (!session) return json({ error: 'Log in to use this button.' }, { status: 401 });
+        const actor = session.user.id === book.user_id ? ({ type: 'owner', userId: session.user.id } as const) : ({ type: 'guest' } as const);
+        if (body.skill === 'apply') {
+            const done = await applySkillMarkdown(admin, {
+                bookId: book.id,
+                markdown: body.markdown,
+                baseVersion: body.baseVersion,
+                actor,
+                allowed: (markdown, version) => isSkillApplyToken(body.token, book.id, version, markdown)
+            });
+            return done.ok ? json(done) : json({ error: done.error }, { status: done.status });
+        }
+        const markdown = row?.markdown_content || '';
+        const field = Number.isInteger(body.index) ? scanFields(fieldView(markdown))[body.index] : undefined;
+        if (field?.kind !== 'skill') return json({ error: 'That is not a Skill button.' }, { status: 400 });
+        const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+        if (!prompt || prompt.length > 8000) return json({ error: 'Enter a prompt.' }, { status: 400 });
+        let ai;
+        try {
+            ai = resolveTextAi(request);
+        } catch (err: any) {
+            return json({ error: err.message }, { status: 500 });
+        }
+        const pro = isProPlan(effectivePlanFromUser(session.user));
+        const version = book.version;
+        return skillEventStream(async (emit) => {
+            const result = await runSkillForButton({
+                supabase: locals.supabase,
+                userId: session.user.id,
+                pro,
+                ai,
+                name: field.skill!,
+                prompt,
+                variable: field.variable ?? null,
+                markdown,
+                emit,
+                signal: request.signal
+            });
+            if (result) emit({ type: 'result', ...result, ...(result.markdown !== null ? { token: skillApplyToken(book.id, version, result.markdown) } : {}), version });
+        });
     }
     const viewer = ticketViewer(request, book.id);
     const actor = userId && userId === book.user_id ? ({ type: 'owner', userId } as const) : ({ type: 'guest', ...(viewer ? { userId: viewer } : {}) } as const);

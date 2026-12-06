@@ -39,6 +39,7 @@
 }
 .verify-root .field-mailto,
 .verify-root .field-page,
+.verify-root .field-skill,
 .verify-root .field-img-url,
 .verify-root .field-img-remove {
     padding: 4px 12px;
@@ -50,6 +51,7 @@
 }
 .verify-root .field-mailto:disabled,
 .verify-root .field-page:disabled,
+.verify-root .field-skill:disabled,
 .verify-root .field-img-url:disabled,
 .verify-root .field-img-remove:disabled {
     opacity: 0.5;

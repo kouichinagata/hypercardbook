@@ -161,6 +161,35 @@ export async function applyField(
 }
 
 /**
+ * Apply of a skill button ({{MarkdownAIskill:name="prompt"}}): the document is replaced with the Markdown its Skill returned.
+ * `allowed` checks that this Markdown came from a Skill run on this document at `baseVersion` (see skillApplyToken); a document
+ * changed since then is not overwritten. Anyone who may fill the changeable fields may use it.
+ */
+export async function applySkillMarkdown(
+    admin: SupabaseClient,
+    input: { bookId: string; markdown: unknown; baseVersion: unknown; actor: SignActor; allowed: (markdown: string, version: number) => boolean }
+): Promise<SignOutcome> {
+    const { bookId, markdown, baseVersion, actor, allowed } = input;
+    if (typeof markdown !== 'string' || !markdown.trim() || !Number.isInteger(baseVersion)) return { ok: false, status: 400, error: 'Invalid request.' };
+    if (!allowed(markdown, baseVersion as number)) return { ok: false, status: 403, error: 'This result cannot be applied. Run the Skill again.' };
+
+    const { data: book } = await admin.from('books').select('id, user_id, version').eq('id', bookId).maybeSingle();
+    if (!book) return { ok: false, status: 404, error: 'Document not found.' };
+    if (actor.type === 'owner' && actor.userId !== book.user_id) return { ok: false, status: 403, error: 'Not your document.' };
+    if (book.version !== baseVersion) return { ok: false, status: 409, error: 'The document changed while the Skill was running. Run it again.' };
+
+    const { data: saved } = await admin
+        .from('books')
+        .update({ markdown_content: markdown, version: book.version + 1 })
+        .eq('id', book.id)
+        .eq('version', book.version)
+        .select('version')
+        .maybeSingle();
+    if (!saved) return { ok: false, status: 409, error: 'The document changed while the Skill was running. Run it again.' };
+    return { ok: true, markdown, version: saved.version };
+}
+
+/**
  * A HyperBook page button: `new` adds a page right after page `page`, `delete` deletes page `page` (1 = the first).
  * Only a page that shows that button can be changed, as on screen. Anyone who may fill the changeable fields may use it.
  */

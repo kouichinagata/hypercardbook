@@ -1,6 +1,7 @@
 // MarkdownAI form fields in Markdown. Each kind comes in two versions:
 //   {{MarkdownAIinputConfirm:…}} / {{MarkdownAIcheckConfirm}} / {{MarkdownAIradioConfirm}}
-//            Confirmed once with its Confirm button: the marker is replaced and never comes back.
+//            Confirmed once with its Confirm button: the marker is replaced and never comes back. An input, img or calc Confirm
+//            field may start with a value after `=` ({{MarkdownAIinputConfirm=Taro}}); it must still be confirmed.
 //   {{MarkdownAIinput:…}} / {{MarkdownAIcheck}} / {{MarkdownAIradio}}
 //            Can be changed any number of times. The value is kept in the marker after `=`:
 //            {{MarkdownAIinput=Taro}}, {{MarkdownAIinput:date=2026/10/21}}, {{MarkdownAIcheck=x}} / {{MarkdownAIcheck=}},
@@ -19,14 +20,21 @@
 //            {{MarkdownAIbutton:new}} / {{MarkdownAIbutton:delete}}: in a HyperBook, adds a page right after the button's page /
 //            deletes the button's page (after a confirmation). No Confirm version, no value.
 //   img      {{MarkdownAIimg}}: an image link (only the URL is kept; the image itself may change). The changeable version keeps the image's URL: {{MarkdownAIimg=https://…/photo.png}}.
-//            Confirm replaces {{MarkdownAIimgConfirm}} with a Markdown image: ![](https://…/photo.png).
+//            Confirm replaces {{MarkdownAIimgConfirm}} (or {{MarkdownAIimgConfirm=https://…/photo.png}}, which starts with that image)
+//            with a Markdown image: ![](https://…/photo.png).
 //   calc     {{MarkdownAIcalc=B2*C2}}: a formula (see formula.ts); its result is shown and recalculated. The changeable version
-//            keeps the formula after `=`. {{MarkdownAIcalcConfirm}}: the formula is entered once; Confirm makes it
+//            keeps the formula after `=`. {{MarkdownAIcalcConfirm}} (or {{MarkdownAIcalcConfirm=B2*C2}}, which starts with that formula):
+//            the formula is entered once; Confirm makes it
 //            {{MarkdownAIcalcConfirm:B2*C2}}, which keeps the formula (it is no longer a field) and is still recalculated.
 //            A formula has no spaces. See calc.ts for the cells of a table.
+//   skill    {{MarkdownAIskill:pdfmake="Make the Card into a PDF"}}: a button that runs the Skill (of the user who presses it) with
+//            the prompt and the whole document, in a dialog; its Apply button replaces the document with the Markdown the Skill
+//            returned. `ret = {{MarkdownAIskill:…}}` also hands a value to the Card's JavaScript as MarkdownAI.vars.ret (the name
+//            follows JavaScript's rules and is used once in a document). The name is a Skill name (a-z, 0-9, -); the prompt has
+//            no `"`. No Confirm version, no value kept in the document.
 import { validateFormula } from './formula.ts';
 
-export type FieldKind = 'input' | 'check' | 'radio' | 'slider' | 'select' | 'button' | 'img' | 'calc';
+export type FieldKind = 'input' | 'check' | 'radio' | 'slider' | 'select' | 'button' | 'img' | 'calc' | 'skill';
 export type InputSpec = { type: 'text' | 'digits'; length: number | null; fixed: boolean } | { type: 'date' } | { type: 'time' } | { type: 'textarea' };
 export type FieldValue = string | boolean;
 
@@ -41,7 +49,7 @@ export type FieldMarker = {
     raw: string;
     checked: boolean;
     input?: InputSpec;
-    /** Changeable input: the saved text as the user typed it (a date as YYYY-MM-DD), '' when nothing is saved. Slider: the number. Img: the image URL. Calc: the formula */
+    /** Input: the saved text (Confirm: the value it starts with) as the user typed it (a date as YYYY-MM-DD), '' when none. Slider: the number. Img: the image URL. Calc: the formula */
     value?: string;
     /** Slider only */
     range?: { min: number; max: number };
@@ -52,6 +60,10 @@ export type FieldMarker = {
     mailto?: string[];
     /** Button only: a HyperBook page button (adds a page after its page / deletes its page) */
     page?: 'new' | 'delete';
+    /** Skill only: the Skill name, the prompt, and the JavaScript variable written before it (`ret = `), if any */
+    skill?: string;
+    prompt?: string;
+    variable?: string;
     /** Changeable fields only: the order among the changeable fields */
     changeable?: number;
     /** Radio only: the first field index of its group, and whether it is the last one of the group */
@@ -59,7 +71,7 @@ export type FieldMarker = {
     lastInGroup?: boolean;
 };
 
-const MARKER = /\{\{\s*MarkdownAI(input|check|radio|slider|button|img)(Confirm)?(?:\s*:\s*([^\s{}=]+))?(?:\s*=((?:(?!\}\})[^\r\n])*?))?\s*\}\}/g;
+const MARKER = /\{\{\s*MarkdownAI(input|check|radio|slider|button|img|skill)(Confirm)?(?:\s*:\s*([^\s{}=]+))?(?:\s*=((?:(?!\}\})[^\r\n])*?))?\s*\}\}/g;
 // A select block: the opening marker, list items one per line, the closing marker of the same version
 const SELECT = /\{\{\s*MarkdownAIselect(Confirm)?\s*\}\}[ \t]*\r?\n((?:[ \t]*[-*+][ \t]+[^\r\n]*\r?\n)+)[ \t]*\{\{\s*\/MarkdownAIselect\1\s*\}\}/g;
 const SELECT_ITEM = /^([ \t]*[-*+][ \t]+)(.*?)(?:[ \t]*=[ \t]*x)?[ \t]*$/;
@@ -68,13 +80,17 @@ const SENT_AT = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2} \(UTC[+-]\d{2}:\d{2}\)$/;
 // An image URL that cannot break the Markdown around it (an image link, a table cell, the marker)
 const IMG_URL = /^https?:\/\/[^\s()<>{}|"'\\]+$/;
 const CODE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g;
-// A calc marker: `=` keeps the formula of the changeable version, `:` the formula of a confirmed one (it may hold = < >)
+// A calc marker: `=` keeps the formula of the changeable version (or the one a Confirm version starts with), `:` the formula of a confirmed one (it may hold = < >)
 const CALC = /\{\{\s*MarkdownAIcalc(Confirm)?(?:\s*([:=])\s*([^\s{}|]*))?\s*\}\}/g;
+const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SKILL_PROMPT = /^\s*"([^"]+)"\s*$/;
+// `ret = ` right before a skill button: the JavaScript variable its value goes to
+const SKILL_VARIABLE = /(?:^|[^A-Za-z0-9_$])([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*$/;
 
 export type CalcMarker = { start: number; end: number; formula: string; field: boolean };
 
 /**
- * Every calc marker outside code: the changeable ones and {{MarkdownAIcalcConfirm}} are fields (field: true; formula '' when none),
+ * Every calc marker outside code: the changeable ones and {{MarkdownAIcalcConfirm}} / {{MarkdownAIcalcConfirm=…}} are fields (field: true; formula '' when none),
  * a confirmed {{MarkdownAIcalcConfirm:B2*C2}} only keeps its formula. Other forms are not calc markers.
  */
 export function scanCalcMarkers(markdown: string): CalcMarker[] {
@@ -89,7 +105,7 @@ export function scanCalcMarkers(markdown: string): CalcMarker[] {
                 const start = offset + m.index!;
                 const end = start + m[0].length;
                 if (!confirm && sep !== ':') out.push({ start, end, formula, field: true });
-                else if (confirm && sep === undefined) out.push({ start, end, formula: '', field: true });
+                else if (confirm && sep !== ':') out.push({ start, end, formula, field: true });
                 else if (confirm && sep === ':' && formula) out.push({ start, end, formula, field: false });
             }
         }
@@ -134,8 +150,8 @@ export function scanFields(markdown: string): FieldMarker[] {
                 const confirm = !!m[2];
                 const arg = m[3];
                 const saved = m[4];
-                // Only the changeable version keeps a value (a slider's `=` is also where a Confirm slider starts)
-                if (confirm && saved !== undefined && kind !== 'slider') continue;
+                // A Confirm check / radio / button / skill has no value; a Confirm input, img or slider starts at its `=`
+                if (confirm && saved !== undefined && kind !== 'slider' && kind !== 'input' && kind !== 'img') continue;
                 if (blocks.some(([a, b]) => m.index! >= a && m.index! < b)) continue;
                 const start = offset + m.index!;
                 const field: FieldMarker & { saved?: string } = {
@@ -170,14 +186,28 @@ export function scanFields(markdown: string): FieldMarker[] {
                         if (!addresses.every((a) => EMAIL.test(a))) continue;
                         field.mailto = addresses;
                     }
+                } else if (kind === 'skill') {
+                    const prompt = saved?.match(SKILL_PROMPT)?.[1].trim();
+                    if (confirm || !arg || !SKILL_NAME.test(arg) || !prompt) continue;
+                    field.skill = arg;
+                    field.prompt = prompt;
+                    // `ret = ` on the same line, right before the button, is part of it
+                    const lineStart = markdown.lastIndexOf('\n', start - 1) + 1;
+                    const variable = markdown.slice(lineStart, start).match(SKILL_VARIABLE);
+                    if (variable) {
+                        field.variable = variable[1];
+                        field.start = start - (variable[0].length - variable[0].indexOf(variable[1]));
+                        field.raw = markdown.slice(field.start, field.end);
+                    }
+                    delete field.saved;
                 } else if (kind === 'img') {
                     if (arg !== undefined) continue;
-                    if (!confirm) field.value = saved === undefined ? '' : saved.trim();
+                    field.value = saved === undefined ? '' : saved.trim();
                 } else if (kind === 'input') {
                     const spec = inputSpecOf(arg);
                     if (!spec) continue;
                     field.input = spec;
-                    if (!confirm) field.value = saved === undefined ? '' : savedToInput(spec, saved.trim());
+                    field.value = saved === undefined ? '' : savedToInput(spec, saved.trim());
                 } else if (arg !== undefined && arg !== 'x') continue;
                 fields.push(field);
             }
@@ -189,15 +219,25 @@ export function scanFields(markdown: string): FieldMarker[] {
         const confirm = /^\{\{\s*MarkdownAIcalcConfirm/.test(markdown.slice(c.start, c.end));
         if (fields.some((f) => f.kind === 'select' && c.start >= f.start && c.start < f.end)) continue;
         const field: FieldMarker = { index: -1, kind: 'calc', confirm, start: c.start, end: c.end, line: markdown.slice(0, c.start).split('\n').length - 1, raw: markdown.slice(c.start, c.end), checked: false };
-        if (!confirm) field.value = c.formula;
+        field.value = c.formula;
         fields.push(field);
     }
     fields.sort((a, b) => a.start - b.start);
+    // A variable is used once in a document: a later, different button with the same variable is not a button
+    // (the same button shown again, as on every page of a template DB, is the same use)
+    const firstOf = new Map<string, FieldMarker>();
+    for (let n = 0; n < fields.length; n++) {
+        const f = fields[n];
+        if (!f.variable) continue;
+        const first = firstOf.get(f.variable);
+        if (!first) firstOf.set(f.variable, f);
+        else if (first.skill !== f.skill || first.prompt !== f.prompt) fields.splice(n--, 1);
+    }
     fields.forEach((f, n) => (f.index = n));
     let changeable = 0;
     fields.forEach((f) => {
-        // A changeable button has no value to keep
-        if (!f.confirm && f.kind !== 'button') f.changeable = changeable++;
+        // A changeable button (Mailto, page, skill) has no value to keep
+        if (!f.confirm && f.kind !== 'button' && f.kind !== 'skill') f.changeable = changeable++;
         if (f.kind === 'check' && !f.confirm && f.saved !== undefined) f.checked = f.saved.trim() === 'x';
         if (f.kind !== 'radio') return;
         const [first, last] = radioGroup(fields, f.index);

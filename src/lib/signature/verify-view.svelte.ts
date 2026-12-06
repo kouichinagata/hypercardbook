@@ -8,6 +8,8 @@ import { replaceFieldMarkers, validateInput, scanFields, setFieldInMarkdown, cha
 import { validateFormula, type RemoteTables } from './formula';
 import { replaceConfirmedCalcs } from './calc';
 import { calcResults, deletePage, fieldStore, fieldView, insertPage, pageOfLine } from '../hyperbook-db';
+import { aiRequestHeaders } from '../ai-model';
+import { deliverSkillValue, type SkillRunResult } from './skill-vars';
 
 // Who may sign which slot, and how: sign() returns the new Markdown (the server has already saved it).
 // `changeable`: a {{MarkdownAIverify}} slot (signed again any number of times); `fields`: the changeable field values, saved with the signature.
@@ -22,6 +24,13 @@ export type VerifySigner = {
     fillChangeable?: (index: number, value: string | boolean) => Promise<string>;
     /** Adds a page after / deletes page `page` (1 = the first) on the server; without it the change stays in the Markdown on screen */
     editPage?: (action: 'new' | 'delete', page: number) => Promise<string>;
+    /**
+     * A skill button on a document saved on the server: runSkill starts skill button `index` with `prompt` (a stream of
+     * SkillEvent lines), applySkill saves the Markdown it returned and gives the saved Markdown back. Without them the Skill
+     * runs through /api/run-skill and Apply puts the result into the Markdown on screen (the workspace saves it).
+     */
+    runSkill?: (index: number, prompt: string, signal: AbortSignal) => Promise<Response>;
+    applySkill?: (result: SkillRunResult) => Promise<string>;
 };
 
 export type VerifyHost = {
@@ -59,6 +68,9 @@ export class VerifyView {
 
     // {{MarkdownAIimgConfirm}}: an entered image URL waits here, by field number, until its Confirm button is pressed
     pendingImages = $state<Record<number, string>>({});
+
+    // The skill button whose dialog is open (see SkillDialog)
+    skillDialog = $state<{ index: number; skill: string; prompt: string; variable: string | null } | null>(null);
 
     markdown = $derived(this.#hostMarkdown());
     view = $derived(fieldView(this.markdown));
@@ -160,7 +172,7 @@ export class VerifyView {
     enterImageUrl(index: number) {
         const field = scanFields(this.view)[index];
         if (field?.kind !== 'img' || !this.#imgLive(field)) return;
-        const current = field.confirm ? this.pendingImages[index] ?? '' : field.value ?? '';
+        const current = field.confirm ? this.pendingImages[index] ?? field.value ?? '' : field.value ?? '';
         const entered = prompt('Image URL', current);
         if (entered === null) return;
         const url = entered.trim();
@@ -229,7 +241,7 @@ export class VerifyView {
         const field = scanFields(this.view)[index];
         if (!field) return;
         if (field.kind === 'img') {
-            const url = this.pendingImages[index];
+            const url = this.pendingImages[index] ?? field.value;
             if (!url) {
                 alert('Enter an image URL.');
                 return;
@@ -283,6 +295,49 @@ export class VerifyView {
         a.click();
     }
 
+    /** Opens a skill button's dialog, which runs its Skill at once */
+    openSkill(index: number) {
+        const field = scanFields(this.view)[index];
+        if (field?.kind !== 'skill' || !this.changeableLive || this.skillDialog) return;
+        this.skillDialog = { index, skill: field.skill!, prompt: field.prompt!, variable: field.variable ?? null };
+    }
+
+    closeSkill() {
+        this.skillDialog = null;
+    }
+
+    /** Runs the open dialog's Skill with `prompt` and the whole document: a stream of SkillEvent lines */
+    async runSkill(prompt: string, signal: AbortSignal): Promise<Response> {
+        const dialog = this.skillDialog!;
+        // Changes still being saved go first, so the Skill reads the document as it is on screen
+        await this.#changeableQueue;
+        const signer = this.#signer();
+        if (signer?.runSkill) return signer.runSkill(dialog.index, prompt, signal);
+        return fetch('/api/run-skill', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...aiRequestHeaders() },
+            body: JSON.stringify({ skill: dialog.skill, prompt, variable: dialog.variable, markdown: this.markdown }),
+            signal
+        });
+    }
+
+    /**
+     * Apply: the document is replaced with the Markdown the Skill returned (if it returned one), then a `ret = ` button's
+     * value goes to MarkdownAI.vars.ret with a `markdownai:skill` event, once the new document is on screen
+     */
+    async applySkill(result: SkillRunResult) {
+        const dialog = this.skillDialog!;
+        if (result.markdown !== null) {
+            const signer = this.#signer();
+            this.#emit(signer?.applySkill ? await signer.applySkill(result) : result.markdown);
+            await tick();
+            // The new document's scripts run after it is rendered
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+        if (dialog.variable && result.value !== null) deliverSkillValue(dialog.variable, result.value);
+        this.skillDialog = null;
+    }
+
     /** New: a page right after `page`; Delete: page `page`, once the user says OK */
     async editPage(action: 'new' | 'delete', page: number) {
         if (!page) return;
@@ -316,6 +371,11 @@ export class VerifyView {
             if (field?.kind !== 'img' || !this.#imgLive(field)) return;
             if (imgButton.classList.contains('field-img-url')) this.enterImageUrl(index);
             else this.keepChangeable(index, '');
+            return;
+        }
+        const skillButton = (e.target as HTMLElement | null)?.closest?.('.field-skill') as HTMLButtonElement | null;
+        if (skillButton) {
+            this.openSkill(Number(skillButton.dataset.field));
             return;
         }
         const pageButton = (e.target as HTMLElement | null)?.closest?.('.field-page') as HTMLButtonElement | null;
@@ -385,7 +445,7 @@ export class VerifyView {
     #imgHtml(field: FieldMarker): string {
         const n = field.index;
         const off = this.#imgLive(field) ? '' : ' disabled';
-        const url = field.confirm ? this.pendingImages[n] ?? '' : field.value ?? '';
+        const url = field.confirm ? this.pendingImages[n] ?? field.value ?? '' : field.value ?? '';
         if (!isImageUrl(url)) {
             return `<span class="field-slot field-img" data-field="${n}"><button type="button" class="field-img-url"${off}>Image URL</button></span>`;
         }
@@ -393,12 +453,19 @@ export class VerifyView {
         return `![](${url})<span class="field-slot field-img" data-field="${n}"><button type="button" class="field-img-url"${off}>Change</button>${last}</span>`;
     }
 
+    /** A skill button: the Skill's name, and its prompt (and variable) on hover */
+    #skillHtml(field: FieldMarker): string {
+        const off = this.changeableLive ? '' : ' disabled';
+        const title = `${field.variable ? `${field.variable} = ` : ''}${field.prompt ?? ''}`;
+        return `<button type="button" class="field-skill" data-field="${field.index}" title="${attr(title)}"${off}>▶ ${attr(field.skill ?? '')}</button>`;
+    }
+
     /** A calc result, shown as text */
     #calcHtml(result: string | undefined): string {
         return `<span class="field-calc">${attr(result ?? '')}</span>`;
     }
 
-    /** A formula box: a changeable calc keeps its formula in it, a Confirm calc starts empty */
+    /** A formula box: a changeable calc keeps its formula in it, a Confirm calc starts with the formula after its `=` (or empty) */
     #formulaHtml(field: FieldMarker, off: string): string {
         return `<input class="field-input field-formula" type="text" value="${attr(field.value ?? '')}" placeholder="B2*C2" spellcheck="false" autocomplete="off"${off}>`;
     }
@@ -411,6 +478,7 @@ export class VerifyView {
             const label = field.page === 'new' ? 'New' : 'Delete';
             return `<button type="button" class="field-page" data-field="${n}" data-page="${field.page}"${this.pagesLive ? '' : ' disabled'}>${label}</button>`;
         }
+        if (field.kind === 'skill') return this.#skillHtml(field);
         // Mailto changes nothing, so anyone can use it at any time
         if (field.kind === 'button') return `<button type="button" class="field-mailto" data-field="${n}">Mailto</button>`;
         if (field.kind === 'img') return this.#imgHtml(field);
@@ -447,13 +515,15 @@ export class VerifyView {
         if (field.kind === 'slider') return `<span class="field-slot" data-field="${n}">${this.#sliderHtml(field, off)}${ok}</span>`;
         if (field.kind === 'select') return `<span class="field-slot" data-field="${n}">${this.#selectHtml(field, off)}${ok}</span>`;
         const spec = field.input!;
+        // The value written after `=` is where the box starts
+        const value = field.value ?? '';
         let box: string;
-        if (spec.type === 'date') box = `<input class="field-input" type="date"${off}>`;
-        else if (spec.type === 'time') box = `<input class="field-input" type="time"${off}>`;
-        else if (spec.type === 'textarea') box = `<textarea class="field-input" rows="4"${off}></textarea>`;
+        if (spec.type === 'date') box = `<input class="field-input" type="date" value="${attr(value)}"${off}>`;
+        else if (spec.type === 'time') box = `<input class="field-input" type="time" value="${attr(value)}"${off}>`;
+        else if (spec.type === 'textarea') box = `<textarea class="field-input" rows="4"${off}>${attr(value).replace(/\r?\n/g, '&#10;')}</textarea>`;
         else {
             const maxlength = spec.length === null ? '' : ` maxlength="${spec.length}"`;
-            box = `<input class="field-input" type="text"${maxlength}${spec.type === 'digits' ? ' inputmode="numeric" pattern="[0-9]*"' : ''}${off}>`;
+            box = `<input class="field-input" type="text" value="${attr(value)}"${maxlength}${spec.type === 'digits' ? ' inputmode="numeric" pattern="[0-9]*"' : ''}${off}>`;
         }
         return `<span class="field-slot" data-field="${n}">${box}<button type="button" class="field-ok"${off}>Confirm</button></span>`;
     }

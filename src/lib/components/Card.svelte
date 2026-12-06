@@ -4,6 +4,7 @@
     import './markdown-verify.css';
     import './verify-fields.css';
     import SignaturePad from '$lib/signature/SignaturePad.svelte';
+    import SkillDialog from '$lib/signature/SkillDialog.svelte';
     import { isVerifyDocument } from '$lib/signature/contract';
     import { cardStyles, renderCardHtml } from '$lib/card-html';
     import { VerifyView, type VerifySigner } from '$lib/signature/verify-view.svelte';
@@ -385,6 +386,17 @@
     <SignaturePad
         onsave={(result) => verify.saveSignature(verify.signingSlot!, result)}
         oncancel={() => verify.cancelSigning()}
+    />
+{/if}
+
+{#if verify.skillDialog}
+    <SkillDialog
+        skill={verify.skillDialog.skill}
+        variable={verify.skillDialog.variable}
+        prompt={verify.skillDialog.prompt}
+        run={(prompt, signal) => verify.runSkill(prompt, signal)}
+        apply={(result) => verify.applySkill(result)}
+        onclose={() => verify.closeSkill()}
     />
 {/if}
 

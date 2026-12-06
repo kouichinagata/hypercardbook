@@ -122,9 +122,17 @@ test('changeable check boxes and radios keep their state in the marker; groups n
     assert.deepEqual(scanFields(picked).map((x) => x.checked), [false, false, true, false]);
 });
 
-test('a Confirm marker never keeps a value, and only Confirm fields must be confirmed', async () => {
+test('a Confirm input starts with its = value and must still be confirmed; only Confirm fields must be confirmed', async () => {
     const { hasConfirmFields } = await import('../src/lib/signature/fields.ts');
-    assert.equal(scanFields('{{MarkdownAIinputConfirm=Taro}}').length, 0);
+    const md = 'Name: {{MarkdownAIinputConfirm=Taro}} Day: {{MarkdownAIinputConfirm:date=2026/12/06}} Note: {{MarkdownAIinputConfirm:textarea=a<br>b}}';
+    const f = scanFields(md);
+    assert.deepEqual(f.map((x) => [x.kind, x.confirm, x.value, x.changeable]), [['input', true, 'Taro', undefined], ['input', true, '2026-12-06', undefined], ['input', true, 'a\nb', undefined]]);
+    assert.equal(hasConfirmFields(md), true);
+    // Confirm replaces the marker with what was entered, as with no starting value
+    assert.equal(setFieldInMarkdown(md, 0, 'Hanako'), 'Name: Hanako Day: {{MarkdownAIinputConfirm:date=2026/12/06}} Note: {{MarkdownAIinputConfirm:textarea=a<br>b}}');
+    assert.equal(scanFields('{{MarkdownAIinputConfirm}}')[0].value, '');
+    // A Confirm check / radio / button has no value
+    assert.equal(scanFields('{{MarkdownAIcheckConfirm=x}} {{MarkdownAIradioConfirm=x}} {{MarkdownAIbuttonConfirm:mailto=a}}').length, 0);
     assert.equal(hasConfirmFields('{{MarkdownAIinput=Taro}} {{MarkdownAIcheck}}'), false);
     assert.equal(hasConfirmFields('{{MarkdownAIinput}} {{MarkdownAIcheckConfirm}}'), true);
 });
@@ -174,11 +182,50 @@ test('img: a changeable image keeps its URL, can be removed, and Confirm makes a
         assert.equal(setFieldInMarkdown('{{MarkdownAIimg}}', 0, bad), null, bad);
     }
     assert.equal(setFieldInMarkdown('{{MarkdownAIimgConfirm}}', 0, ''), null);
-    // No argument, and a Confirm image has no value
-    assert.equal(scanFields('{{MarkdownAIimg:x}} {{MarkdownAIimgConfirm=https://example.com/a.png}}').length, 0);
+    // No argument
+    assert.equal(scanFields('{{MarkdownAIimg:x}} {{MarkdownAIimgConfirm:x=https://example.com/a.png}}').length, 0);
+    // A Confirm image may start with an image; Confirm still makes it a plain Markdown image
+    const start = scanFields('{{MarkdownAIimgConfirm=https://example.com/a.png}}');
+    assert.deepEqual(start.map((x) => [x.kind, x.confirm, x.value]), [['img', true, 'https://example.com/a.png']]);
+    assert.equal(setFieldInMarkdown('{{MarkdownAIimgConfirm=https://example.com/a.png}}', 0, 'https://example.com/a.png'), '![](https://example.com/a.png)');
 });
 
 test('img in a table cell keeps the table', () => {
     const md = '| Name | Photo |\n|---|---|\n| Taro | {{MarkdownAIimg}} |';
     assert.equal(setFieldInMarkdown(md, 0, 'https://example.com/p.webp'), '| Name | Photo |\n|---|---|\n| Taro | {{MarkdownAIimg=https://example.com/p.webp}} |');
+});
+
+test('skill button: name and prompt, no Confirm version, not a changeable value', () => {
+    const md = 'A {{MarkdownAIskill:summarize="Summarize this page"}}\n{{MarkdownAIskillConfirm:summarize="x"}} {{MarkdownAIskill:Bad_Name="x"}} {{MarkdownAIskill:a}} {{MarkdownAIskill:a=""}}\n{{MarkdownAIinput=Taro}}';
+    const f = scanFields(md);
+    assert.deepEqual(f.map((x) => x.kind), ['skill', 'input']);
+    assert.equal(f[0].skill, 'summarize');
+    assert.equal(f[0].prompt, 'Summarize this page');
+    assert.equal(f[0].variable, undefined);
+    assert.equal(f[0].changeable, undefined);
+    assert.equal(f[1].changeable, 0);
+    // A skill button keeps no value in the document
+    assert.equal(setFieldInMarkdown(md, 0, 'x'), null);
+});
+
+test('skill button: `ret = ` before it is its JavaScript variable, and is part of the button', () => {
+    const md = 'Make it: ret = {{MarkdownAIskill:pdfmake="Make the Card into a PDF"}}\npdf_2={{MarkdownAIskill:pdfmake="Again"}}\n`x` = {{MarkdownAIskill:a="b"}}\n1 = {{MarkdownAIskill:a="c"}}\nx == {{MarkdownAIskill:a="d"}}';
+    const f = scanFields(md);
+    assert.deepEqual(f.map((x) => x.variable), ['ret', 'pdf_2', undefined, undefined, undefined]);
+    assert.equal(f[0].raw, 'ret = {{MarkdownAIskill:pdfmake="Make the Card into a PDF"}}');
+    assert.equal(md.slice(f[0].start, f[0].end), f[0].raw);
+    assert.equal(f[1].raw, 'pdf_2={{MarkdownAIskill:pdfmake="Again"}}');
+});
+
+test('skill button: a variable is used once; the same button shown again is the same use', () => {
+    const md = 'ret = {{MarkdownAIskill:a="one"}}\nret = {{MarkdownAIskill:a="two"}}\nret = {{MarkdownAIskill:a="one"}}\nother = {{MarkdownAIskill:a="two"}}';
+    const f = scanFields(md);
+    assert.deepEqual(f.map((x) => `${x.variable}:${x.prompt}`), ['ret:one', 'ret:one', 'other:two']);
+});
+
+test('skill value: JSON text becomes its value, other text stays a string', async () => {
+    const { skillValue } = await import('../src/lib/signature/skill-vars.ts');
+    assert.deepEqual(skillValue('{"content":["Hello"]}'), { content: ['Hello'] });
+    assert.deepEqual(skillValue('[1,2]'), [1, 2]);
+    assert.equal(skillValue('# Title\n\nText'), '# Title\n\nText');
 });

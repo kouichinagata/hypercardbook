@@ -4,6 +4,8 @@
     import { onMount } from 'svelte';
     import { page } from '$app/state';
     import SignNavigator from '$lib/signature/SignNavigator.svelte';
+    import { aiRequestHeaders } from '$lib/ai-model';
+    import type { SkillRunResult } from '$lib/signature/skill-vars';
     import { hasFields } from '$lib/signature/fields';
     import { changeableSignKinds, hasSignMarkers } from '$lib/signature/markers';
 
@@ -45,6 +47,25 @@
         // Changeable fields are saved on the server each time they change (this page has no editor to keep them)
         fillChangeable: (index: number, value: string | boolean) => fillField(index, value),
         fill: (index: number, value: string | boolean) => fillField(index, value),
+        // A skill button runs the pressing user's own Skill on the server; Apply saves the Markdown it returned
+        runSkill: (index: number, prompt: string, signal: AbortSignal) =>
+            fetch(signUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...aiRequestHeaders(), ...(data.shareTicket ? { 'x-paperobo-share': data.shareTicket } : {}) },
+                body: JSON.stringify({ skill: 'run', index, prompt }),
+                signal
+            }),
+        applySkill: async (result: SkillRunResult) => {
+            const res = await fetch(signUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...(data.shareTicket ? { 'x-paperobo-share': data.shareTicket } : {}) },
+                body: JSON.stringify({ skill: 'apply', markdown: result.markdown, token: result.token, baseVersion: result.version })
+            });
+            const out = await res.json();
+            if (!res.ok) throw new Error(out.error || 'Could not apply the result.');
+            version = out.version;
+            return out.markdown as string;
+        },
     };
 
     async function fillField(index: number, value: string | boolean) {

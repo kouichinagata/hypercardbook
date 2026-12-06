@@ -139,7 +139,7 @@ function sheetOf(markdown: string, remote?: RemoteTables) {
                 const v = calcValue(p.calc);
                 if (isError(v)) return v;
                 out += v === null ? '' : String(v);
-            } else if (p.field!.kind === 'input' && !p.field!.confirm) out += p.field!.value ?? '';
+            } else if (p.field!.kind === 'input') out += p.field!.value ?? '';
             at = p.end;
         }
         out = (out + markdown.slice(at, cell.end)).trim();

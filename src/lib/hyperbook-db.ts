@@ -63,9 +63,9 @@ function pageIndexes(s: Split, template: boolean): number[] {
 
 const argOf = (raw: string) => raw.match(/^\{\{\s*MarkdownAI[a-z]+(?:Confirm)?\s*:\s*([^\s{}=]+)/)?.[1];
 
-/** Fields are matched by kind and input format: input / input:date / input:XXX / check / radio / slider:0,100 / select / img / calc. A button keeps nothing. */
+/** Fields are matched by kind and input format: input / input:date / input:XXX / check / radio / slider:0,100 / select / img / calc. A button (Mailto, page, skill) keeps nothing. */
 export function fieldKey(f: FieldMarker): string | null {
-    if (f.confirm || f.kind === 'button') return null;
+    if (f.confirm || f.kind === 'button' || f.kind === 'skill') return null;
     if (f.kind === 'input') {
         const arg = argOf(f.raw);
         return arg ? `input:${arg}` : 'input';
@@ -78,7 +78,7 @@ export function fieldKey(f: FieldMarker): string | null {
 function bareMarker(f: FieldMarker): string {
     if (f.kind === 'select') return f.raw.replace(/[ \t]*=[ \t]*x[ \t]*(?=\r?$)/gm, '');
     if (f.kind === 'slider') return `{{MarkdownAIslider:${f.range!.min},${f.range!.max}}}`;
-    if (f.kind === 'button') return f.raw;
+    if (f.kind === 'button' || f.kind === 'skill') return f.raw;
     // A formula is part of the definition: every page starts with page 1's formula
     if (f.kind === 'calc') return f.value ? `{{MarkdownAIcalc=${f.value}}}` : '{{MarkdownAIcalc}}';
     const arg = argOf(f.raw);
