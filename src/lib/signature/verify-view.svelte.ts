@@ -511,7 +511,8 @@ export class VerifyView {
         if (field.kind === 'button') return `<span class="field-slot" data-field="${n}"><button type="button" class="field-mailto"${off}>Mailto</button></span>`;
         if (field.kind === 'img') return this.#imgHtml(field);
         const ok = `<button type="button" class="field-ok"${off}>Confirm</button>`;
-        if (field.kind === 'calc') return `<span class="field-slot" data-field="${n}">${this.#formulaHtml(field, off)}${ok}</span>`;
+        // Its result is shown before Confirm, so what is confirmed can be seen
+        if (field.kind === 'calc') return `<span class="field-slot" data-field="${n}">${this.#formulaHtml(field, off)}${this.#calcHtml(results.get(field.start))}${ok}</span>`;
         if (field.kind === 'slider') return `<span class="field-slot" data-field="${n}">${this.#sliderHtml(field, off)}${ok}</span>`;
         if (field.kind === 'select') return `<span class="field-slot" data-field="${n}">${this.#selectHtml(field, off)}${ok}</span>`;
         const spec = field.input!;
