@@ -97,7 +97,7 @@ test('Hear accepts the parent only and returns state and action results until un
     await app.reply(operation, 'https://evil.example');
     await app.reply(operation, undefined, {});
     assert.deepEqual(actions, []);
-    assert.deepEqual(app.posted, []);
+    assert.equal(app.posted.length, 0);
 
     await app.reply({ type: 'paperobo:hear', id: 'status' });
     await app.reply(operation);

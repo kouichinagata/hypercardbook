@@ -1,7 +1,15 @@
+import { error } from '@sveltejs/kit';
+import { loadPublicBooks, matchesPublicBookType } from '$lib/server/publicBooks';
 import { isCardLike } from '$lib/play-mode';
 import type { PageServerLoad } from './$types';
 import fs from 'fs';
 import path from 'path';
+
+const catalogs = new Map([
+    ['catalog:paperobo', { title: 'PapeRobo AI Characters', types: ['paperobo'] }],
+    ['catalog:miniapp', { title: 'MiniApps', types: ['miniapp'] }],
+    ['catalog:book', { title: 'Books & Graphic Books', types: ['book', 'graphic'] }]
+]);
 
 export const load: PageServerLoad = async ({ url, locals }) => {
     const supabase = locals.supabase;
@@ -10,6 +18,26 @@ export const load: PageServerLoad = async ({ url, locals }) => {
     const booksParam = url.searchParams.get('books');
     const titleParam = url.searchParams.get('title');
     const logoParam = url.searchParams.get('logo');
+
+    const catalog = catalogs.get(booksParam ?? '');
+    if (catalog) {
+        try {
+            const books = (await loadPublicBooks(supabase)).filter(book =>
+                catalog.types.some(type => matchesPublicBookType(book, type))
+            );
+            return {
+                books,
+                title: titleParam ?? catalog.title,
+                logo: logoParam,
+                booksParam,
+                isCatalog: true,
+                currentUserId: session?.user?.id || null
+            };
+        } catch (cause) {
+            console.error('Failed to load public bookshelf:', cause);
+            error(500, 'Could not load the bookshelf.');
+        }
+    }
 
     const booksDir = path.resolve('static/books');
     
@@ -241,6 +269,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
         title: titleParam,
         logo: logoParam,
         booksParam,
+        isCatalog: false,
         currentUserId: session?.user?.id || null
     };
 };

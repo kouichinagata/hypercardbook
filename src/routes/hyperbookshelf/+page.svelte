@@ -42,6 +42,16 @@
         }
     });
 
+    function goBack() {
+        if (window.history.length === 1 || window.opener) {
+            window.close();
+        } else if (data.isCatalog) {
+            window.history.back();
+        } else {
+            void goto('/');
+        }
+    }
+
     function toggleTheme() {
         uiTheme = uiTheme === 'dark' ? 'light' : 'dark';
         localStorage.setItem('shelf-theme', uiTheme);
@@ -57,7 +67,7 @@
 
     {#if data.booksParam}
         <div class="back-btn-container">
-            <button class="back-btn" onclick={() => { if (window.history.length === 1 || window.opener) { window.close(); } else { goto('/'); } }}>back</button>
+            <button class="back-btn" onclick={goBack}>Back</button>
         </div>
     {/if}
 
@@ -74,8 +84,12 @@
 
     {#if !data.books || data.books.length === 0}
         <div class="error-message" style="display: block; margin-top: 100px;">
-            <strong>書籍の読み込みに失敗しました:</strong><br>
-            書籍ファイルが見つかりません。作成画面から書籍を生成してください。
+            {#if data.isCatalog}
+                No public items are available in this bookshelf.
+            {:else}
+                <strong>Could not load books:</strong><br>
+                No book files were found. Create a book to get started.
+            {/if}
         </div>
     {:else}
         <Bookshelf
