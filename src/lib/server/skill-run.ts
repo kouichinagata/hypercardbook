@@ -8,7 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { env } from '$env/dynamic/private';
 import { GoogleGenAI } from '@google/genai';
-import { AiTextError, streamClaudeTurn, toJsonSchema, type ClaudeMessage, type TextAi } from './ai-text';
+import { streamClaudeTurn, toJsonSchema, type ClaudeMessage, type TextAi } from './ai-text';
 import { getAllSkillFiles, getSkillFile, listBuiltinSkills, listSkills, type StoredSkill } from './skills';
 import { runSkillScript } from './skill-sandbox';
 import { isValidSkillFilePath } from '$lib/skill-md';
@@ -273,18 +273,7 @@ export async function runSkillForButton(input: {
     const ctx: Context = { supabase, userId, skills: new Map(skills.map((s) => [s.name, s])), emit };
     const run: Run = { system: systemFor(skill, skills, variable), user: userFor(prompt, markdown), withVariable: variable !== null, ctx, signal };
     try {
-        let result: SkillResult | null;
-        if (ai.provider === 'gemini') result = await runGemini(ai.apiKey, run);
-        else {
-            try {
-                result = await runClaude(ai, run);
-            } catch (err) {
-                // Claude down or busy: Gemini, as for the chat, when there is a Gemini key
-                if (!(err instanceof AiTextError && err.retryable && ai.geminiKey) || signal?.aborted) throw err;
-                emit({ type: 'status', text: `${err.message} Trying ${GEMINI_TEXT_MODEL}…` });
-                result = await runGemini(ai.geminiKey, run);
-            }
-        }
+        const result = ai.provider === 'gemini' ? await runGemini(ai.apiKey, run) : await runClaude(ai, run);
         if (!result) emit({ type: 'error', error: 'The Skill stopped without returning a result. Change the prompt and run it again.' });
         return result;
     } catch (err: any) {

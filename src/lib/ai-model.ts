@@ -1,9 +1,9 @@
 // 文章生成AIのモデル定義（サーバー・ブラウザ共通）。画像生成は generate-image で別に指定。
 export const DEFAULT_CLAUDE_MODEL = 'claude-haiku-5-5';
 export const DEFAULT_CLAUDE_LABEL = 'Claude Haiku 5.5';
-// Gemini は Web 検索と、Claude 障害時のフォールバックに使う。
-export const GEMINI_TEXT_MODEL = 'gemini-3.8-flash';
-export const GEMINI_TEXT_LABEL = 'Gemini 3.8 Flash';
+// Gemini は、ユーザーが自分の Gemini キーを登録して選んだときだけ文章生成に使う。
+export const GEMINI_TEXT_MODEL = 'gemini-4-hydrogen';
+export const GEMINI_TEXT_LABEL = 'Gemini 4 Hydrogen';
 
 // 音声合成（TTS）。manga-sprite Skill のセリフ読み上げに使う。https://ai.google.dev/gemini-api/docs/speech-generation
 export const GEMINI_TTS_MODEL = 'gemini-3.8-flash-tts';

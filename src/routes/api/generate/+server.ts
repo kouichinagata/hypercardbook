@@ -337,9 +337,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         }
 
         const textAi = resolveTextAi(request);
-        // Gemini は Web 検索と、Claude 障害時のフォールバックに使う。
+        // Gemini のクライアントは、Gemini を選んだときの文章生成と音声合成に使う。
         const gemini = textAi.geminiKey ? new GoogleGenAI({ apiKey: textAi.geminiKey }) : null;
-        let activeProvider = textAi.provider;
 
         let query = '';
         if (currentCardIndex !== -1) {
@@ -558,7 +557,6 @@ ${availableSkills.map(s => `- ${s.name}: ${s.description}`).join('\n')}`;
                 try {
                     let localContents = [...contents];
                     const claudeMessages: ClaudeMessage[] = toClaudeMessages(contents);
-                    let toolsRan = false;
                     let responseText = '';
                     let updatedMarkdown = currentMarkdown;
                     let lastPageEdit: any = null;
@@ -963,7 +961,7 @@ ${availableSkills.map(s => `- ${s.name}: ${s.description}`).join('\n')}`;
                         }
 
                         // 2-phase approach for web search:
-                        // - Turn 0 with useWebSearch=true  → googleSearch only (gather web info into context)
+                        // - Turn 0 with useWebSearch=true  → web search only (Claude web_search / Gemini googleSearch) to gather web info
                         // - Turn 1+ with useWebSearch=true → functionDeclarations (edit_page etc. using gathered info)
                         // - useWebSearch=false (all turns)  → functionDeclarations as usual
                         if (planMode) {
@@ -974,10 +972,6 @@ ${availableSkills.map(s => `- ${s.name}: ${s.description}`).join('\n')}`;
                         const isWebSearchPhase = useWebSearch && turn === 0;
                         let tools: any[] | undefined;
                         if (isWebSearchPhase) {
-                            if (!gemini) {
-                                controller.enqueue(encoder.encode('⚠️ Web search needs a Gemini API key, so it was skipped.\n\n'));
-                                continue;
-                            }
                             tools = [{ googleSearch: {} }];
                             // Notify the client that a web search is in progress
                             controller.enqueue(encoder.encode('🔍 Searching the web...\n\n'));
@@ -993,7 +987,7 @@ ${availableSkills.map(s => `- ${s.name}: ${s.description}`).join('\n')}`;
                             controller.enqueue(encoder.encode(text));
                         };
 
-                        const WEB_SEARCH_INSTRUCTION = `You are a research assistant. Use Google Search to find accurate, up-to-date facts that answer the user's request. Reply with a concise factual summary in the user's language, as short bullet points. Do not write the book or card itself, do not call any tools, and do not mention skills.`;
+                        const WEB_SEARCH_INSTRUCTION = `You are a research assistant. Use web search to find accurate, up-to-date facts that answer the user's request. Reply with a concise factual summary in the user's language, as short bullet points. Do not write the book or card itself, do not call any tools, and do not mention skills.`;
 
                         const runGeminiTurn = async () => {
                             if (!gemini) throw new Error('GEMINI_API_KEY is not set.');
@@ -1025,66 +1019,59 @@ ${availableSkills.map(s => `- ${s.name}: ${s.description}`).join('\n')}`;
                         };
 
                         const textLengthBeforeTurn = responseText.length;
-                        const turnModel = activeProvider === 'anthropic' && !isWebSearchPhase ? textAi.model : GEMINI_TEXT_MODEL;
-                        emitStatus(turn === 0 ? `Asking ${turnModel}…` : `Continuing with ${turnModel} (step ${turn + 1})…`);
-                        if (activeProvider === 'anthropic' && !isWebSearchPhase) {
-                            try {
-                                const claudeTurn = await streamClaudeTurn({
-                                    apiKey: textAi.apiKey,
-                                    model: textAi.model,
-                                    system: activeSystemInstruction,
-                                    messages: claudeMessages,
-                                    tools: toolDeclarations.map((d: any) => ({
-                                        name: d.name,
-                                        description: d.description,
-                                        input_schema: toJsonSchema(d.parameters) ?? { type: 'object', properties: {} }
-                                    })),
-                                    onText: emitText,
-                                    onToolStart: (name) => {
-                                        lastToolProgressAt = Date.now();
-                                        emitStatus(`Writing ${name}…`);
-                                    },
-                                    onToolProgress: (name, chars) => {
-                                        const now = Date.now();
-                                        if (now - lastToolProgressAt < 1500) return;
-                                        lastToolProgressAt = now;
-                                        emitStatus(`Writing ${name}… ${formatCount(chars)} chars`);
-                                    }
-                                });
-                                claudeContent = claudeTurn.content;
-                                functionCalls = claudeTurn.calls.map(c => ({ functionCall: { id: c.id, name: c.name, args: c.args } }));
-                            } catch (err) {
-                                // Claude が障害・過負荷のとき、出力もツール実行も始まっていなければ Gemini で再試行する。
-                                const canFallback = err instanceof AiTextError && err.retryable && gemini
-                                    && !toolsRan && responseText.length === textLengthBeforeTurn;
-                                if (!canFallback) throw err;
-                                console.error('Claude unavailable, falling back to Gemini:', (err as Error).message);
-                                activeProvider = 'gemini';
-                                controller.enqueue(encoder.encode('⚠️ Claude is unavailable right now, so Gemini 3.8 Flash is answering.\n\n'));
-                                await runGeminiTurn();
+                        emitStatus(turn === 0 ? `Asking ${textAi.model}…` : `Continuing with ${textAi.model} (step ${turn + 1})…`);
+                        const runClaudeSearch = async () => {
+                            const searchTurn = await streamClaudeTurn({
+                                apiKey: textAi.apiKey,
+                                model: textAi.model,
+                                system: WEB_SEARCH_INSTRUCTION,
+                                messages: claudeMessages,
+                                tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5 }],
+                                onText: emitText
+                            });
+                            if (searchTurn.sources.length > 0) {
+                                emitText(`\n\nSources:\n${searchTurn.sources.map((source) => `- [${source.title.replace(/[\[\]\r\n]+/g, ' ')}](${source.url.replace(/\(/g, '%28').replace(/\)/g, '%29')})`).join('\n')}\n\n`);
                             }
-                        } else {
+                        };
+                        if (isWebSearchPhase) {
                             try {
-                                await runGeminiTurn();
+                                await (textAi.provider === 'anthropic' ? runClaudeSearch() : runGeminiTurn());
                             } catch (err) {
-                                if (!isWebSearchPhase) throw err;
                                 console.error('Web search turn failed, continuing without it:', (err as Error).message);
                                 controller.enqueue(encoder.encode(`⚠️ Web search failed, continuing without it. (${String((err as Error).message).slice(0, 200)})\n\n`));
                                 continue;
                             }
-                            // 検索ターンは googleSearch だけを渡しているが、Gemini がほかのツールを呼ぶことがある。
-                            // Claude の履歴には対応する tool_use がないので、その呼び出しは捨てて次のターンの Claude に任せる。
-                            if (isWebSearchPhase && activeProvider === 'anthropic' && functionCalls.length > 0) {
-                                functionCalls = [];
-                                if (firstCandidate?.content?.parts) {
-                                    firstCandidate.content.parts = firstCandidate.content.parts.filter((p: any) => !p.functionCall);
+                        } else if (textAi.provider === 'anthropic') {
+                            const claudeTurn = await streamClaudeTurn({
+                                apiKey: textAi.apiKey,
+                                model: textAi.model,
+                                system: activeSystemInstruction,
+                                messages: claudeMessages,
+                                tools: toolDeclarations.map((d: any) => ({
+                                    name: d.name,
+                                    description: d.description,
+                                    input_schema: toJsonSchema(d.parameters) ?? { type: 'object', properties: {} }
+                                })),
+                                onText: emitText,
+                                onToolStart: (name) => {
+                                    lastToolProgressAt = Date.now();
+                                    emitStatus(`Writing ${name}…`);
+                                },
+                                onToolProgress: (name, chars) => {
+                                    const now = Date.now();
+                                    if (now - lastToolProgressAt < 1500) return;
+                                    lastToolProgressAt = now;
+                                    emitStatus(`Writing ${name}… ${formatCount(chars)} chars`);
                                 }
-                            }
+                            });
+                            claudeContent = claudeTurn.content;
+                            functionCalls = claudeTurn.calls.map(c => ({ functionCall: { id: c.id, name: c.name, args: c.args } }));
+                        } else {
+                            await runGeminiTurn();
                         }
 
                         if (functionCalls.length > 0) {
-                            toolsRan = true;
-                            if (activeProvider === 'anthropic') {
+                            if (textAi.provider === 'anthropic') {
                                 claudeMessages.push({ role: 'assistant', content: claudeContent });
                             } else {
                                 localContents.push({
@@ -1376,14 +1363,12 @@ ${availableSkills.map(s => `- ${s.name}: ${s.description}`).join('\n')}`;
                                     const urls = Array.isArray(fc.args?.page_urls) ? fc.args.page_urls.map((u: unknown) => String(u ?? '').trim()).filter(Boolean) : [];
                                     if (!skillsByName.has(SPRITE_SKILL_NAME)) {
                                         resultData = { success: false, error: 'The manga-sprite skill must be enabled.' };
-                                    } else if (!gemini) {
-                                        resultData = { success: false, error: 'A Gemini API key is required to read images.' };
                                     } else if (urls.length === 0 || urls.length > PANEL_DETECT_MAX_PAGES) {
                                         resultData = { success: false, error: `page_urls must contain 1 to ${PANEL_DETECT_MAX_PAGES} URLs.` };
                                     } else {
                                         controller.enqueue(encoder.encode(`\n🔎 Detecting panels on ${urls.length} page${urls.length === 1 ? '' : 's'}…\n\n`));
                                         const userId = session.user.id;
-                                        const pages = await detectPages(gemini, GEMINI_TEXT_MODEL, urls, async (url) => {
+                                        const pages = await detectPages(textAi, urls, async (url) => {
                                             const images = await loadReferenceInputs(supabase, userId, [url]);
                                             return images && images.length === 1 ? { data: images[0].data, mime_type: images[0].mime_type } : null;
                                         }, fc.args?.reading_order === 'rtl' ? 'rtl' : 'ltr');
@@ -1536,7 +1521,7 @@ ${availableSkills.map(s => `- ${s.name}: ${s.description}`).join('\n')}`;
                                 });
                             }
 
-                            if (activeProvider === 'anthropic') {
+                            if (textAi.provider === 'anthropic') {
                                 claudeMessages.push({
                                     role: 'user',
                                     content: functionResponses.map((r: any) => ({
@@ -1569,8 +1554,11 @@ ${availableSkills.map(s => `- ${s.name}: ${s.description}`).join('\n')}`;
                             // Claude には検索結果を最後のユーザー発言に添えて渡す。
                             const lastClaude = claudeMessages.at(-1);
                             const searchText = responseText.slice(textLengthBeforeTurn).trim();
-                            if (searchText && lastClaude?.role === 'user' && typeof lastClaude.content === 'string') {
-                                lastClaude.content += `\n\n<web_search_results>\n${searchText}\n</web_search_results>`;
+                            if (searchText && lastClaude?.role === 'user') {
+                                const results = `<web_search_results>\n${searchText}\n</web_search_results>`;
+                                // 画像を添付したメッセージは content が配列なので、テキストブロックを足す
+                                if (typeof lastClaude.content === 'string') lastClaude.content += `\n\n${results}`;
+                                else lastClaude.content.push({ type: 'text', text: results });
                             }
                             // Continue to next turn (do NOT break)
                         } else {

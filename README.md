@@ -162,7 +162,7 @@ Configure the following variables.
 | Variable                      | Description                            |
 | ----------------------------- | -------------------------------------- |
 | `ANTHROPIC_API_KEY`           | Anthropic Claude API Key (text AI)     |
-| `GEMINI_API_KEY`              | Google Gemini API Key (search, images) |
+| `GEMINI_API_KEY`              | Google Gemini API Key (images, speech) |
 | `PUBLIC_SUPABASE_URL`         | Supabase Project URL                   |
 | `PUBLIC_SUPABASE_ANON_KEY`    | Supabase Public Key                    |
 | `SUPABASE_SERVICE_ROLE_KEY`   | Backend Service Role Key               |

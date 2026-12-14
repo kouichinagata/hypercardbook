@@ -25,7 +25,7 @@
     let selectedImage = $state<string>(DEFAULT_IMAGE_MODEL);
     const showImageModels = $derived(imageMode && hasGeminiKey);
 
-    // Claudeキー未登録なら既定のHaikuのみ。登録後はAPIから取得した全モデル。Geminiキーがあれば3.8 Flashを追加。
+    // Claudeキー未登録なら既定のHaikuのみ。登録後はAPIから取得した全モデル。Geminiキーがあれば Gemini を追加。
     const options = $derived.by(() => {
         const list: Option[] = claudeModels.length ? [...claudeModels] : [{ id: DEFAULT_CLAUDE_MODEL, label: DEFAULT_CLAUDE_LABEL }];
         if (hasGeminiKey) list.push({ id: GEMINI_TEXT_MODEL, label: GEMINI_TEXT_LABEL });
@@ -74,7 +74,9 @@
         }
         const savedImage = read(IMAGE_MODEL_STORAGE_KEY);
         selectedImage = isImageModelId(savedImage) ? savedImage : DEFAULT_IMAGE_MODEL;
-        const saved = read(AI_MODEL_STORAGE_KEY);
+        const stored = read(AI_MODEL_STORAGE_KEY);
+        // 以前の Gemini モデル名が保存されていても、今の Gemini モデルを選んだままにする
+        const saved = hasGeminiKey && stored.startsWith('gemini-') ? GEMINI_TEXT_MODEL : stored;
         const ids = options.map((o) => o.id);
         selected = ids.includes(saved)
             ? saved

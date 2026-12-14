@@ -11,7 +11,7 @@ export type TextAi = {
 	model: string;
 	/** 選択中プロバイダーのキー */
 	apiKey: string;
-	/** Claude 障害時のフォールバックと Web 検索に使う Gemini キー（なければ空） */
+	/** 音声合成に使う Gemini キー（ユーザーのキー → GEMINI_API_KEY。なければ空） */
 	geminiKey: string;
 };
 
@@ -28,26 +28,26 @@ export class AiTextError extends Error {
 
 /**
  * 文章生成に使うAIを決める。
- * - ユーザーが Gemini を選択 かつ Gemini キーあり → Gemini
- * - Claude キー（ユーザーのキー → ANTHROPIC_API_KEY）あり → Claude（選択モデル、未選択なら Haiku）
- * - Claude キーなし かつ Gemini キーあり → Gemini
+ * - ユーザーが Gemini を選択 かつ自分の Gemini キーあり → Gemini
+ * - それ以外は Claude（ユーザーのキー → ANTHROPIC_API_KEY。選択モデル、未選択なら Haiku）
+ * サーバーの Gemini キーで文章を書くことはない。Claude が使えないときも自動では切り替えない。
  * request が null のときはサーバーの環境変数のみで決める。
  */
 export function resolveTextAi(request: Request | null): TextAi {
 	const header = (name: string) => request?.headers.get(name)?.trim() || '';
 	const claudeKey = header('x-user-anthropic-api-key') || env.ANTHROPIC_API_KEY || '';
-	const geminiKey = header('x-user-gemini-api-key') || env.GEMINI_API_KEY || '';
+	const ownGeminiKey = header('x-user-gemini-api-key');
+	const geminiKey = ownGeminiKey || env.GEMINI_API_KEY || '';
 	const selected = header('x-user-ai-model');
+	// 以前の Gemini モデル名がブラウザに保存されていても、Gemini の選択として扱う
+	const wantsGemini = selected.startsWith('gemini-');
 
-	if (selected === GEMINI_TEXT_MODEL && geminiKey) {
-		return { provider: 'gemini', model: GEMINI_TEXT_MODEL, apiKey: geminiKey, geminiKey };
+	if (wantsGemini && ownGeminiKey) {
+		return { provider: 'gemini', model: GEMINI_TEXT_MODEL, apiKey: ownGeminiKey, geminiKey };
 	}
 	if (claudeKey) {
-		const model = validModelId(selected) && selected !== GEMINI_TEXT_MODEL ? selected : DEFAULT_CLAUDE_MODEL;
+		const model = validModelId(selected) && !wantsGemini ? selected : DEFAULT_CLAUDE_MODEL;
 		return { provider: 'anthropic', model, apiKey: claudeKey, geminiKey };
-	}
-	if (geminiKey) {
-		return { provider: 'gemini', model: GEMINI_TEXT_MODEL, apiKey: geminiKey, geminiKey };
 	}
 	throw new AiTextError('ANTHROPIC_API_KEY is not set. Register a Claude API key in Settings.', 500);
 }
@@ -127,18 +127,26 @@ async function geminiText(apiKey: string, { system, user, json }: TextRequest): 
 	return json ? extractJson(text) : text;
 }
 
-/** 1回完結のテキスト（JSON）生成。Claude が障害・過負荷のときは Gemini キーがあれば Gemini で再試行する。 */
+/** 1回完結のテキスト（JSON）生成。 */
 export async function generateAiText(ai: TextAi, request: TextRequest): Promise<string> {
-	if (ai.provider === 'gemini') return geminiText(ai.apiKey, request);
-	try {
-		return await claudeText(ai, request);
-	} catch (err) {
-		if (err instanceof AiTextError && err.retryable && ai.geminiKey) {
-			console.error('Claude unavailable, falling back to Gemini:', err.message);
-			return geminiText(ai.geminiKey, request);
-		}
-		throw err;
-	}
+	return ai.provider === 'gemini' ? geminiText(ai.apiKey, request) : claudeText(ai, request);
+}
+
+/** 画像1枚と指示を Claude に渡して、返答の本文を受け取る。 */
+export async function claudeVision(ai: TextAi, image: { data: string; mime_type: string }, prompt: string): Promise<string> {
+	const response = await claudeRequest(ai.apiKey, {
+		model: ai.model,
+		max_tokens: 16000,
+		messages: [{
+			role: 'user',
+			content: [
+				{ type: 'image', source: { type: 'base64', media_type: image.mime_type, data: image.data } },
+				{ type: 'text', text: prompt }
+			]
+		}]
+	});
+	const data = await response.json();
+	return (data.content || []).filter((block: any) => block.type === 'text').map((block: any) => block.text).join('');
 }
 
 /** Gemini 形式のスキーマ（type が OBJECT/STRING 等の大文字）を JSON Schema へ変換する。 */
@@ -185,6 +193,8 @@ export type ClaudeTurn = {
 	/** 次のターンの履歴に積む assistant のコンテンツ */
 	content: any[];
 	stopReason: string;
+	/** Web 検索の引用元。表示するときは出典を添える */
+	sources: { url: string; title: string }[];
 };
 
 /** Claude を1ターン（ストリーミング）実行する。本文は onText に逐次渡し、ツール呼び出しは calls に集める。 */
@@ -193,7 +203,7 @@ export async function streamClaudeTurn(options: {
 	model: string;
 	system: string;
 	messages: ClaudeMessage[];
-	tools?: { name: string; description: string; input_schema: unknown }[];
+	tools?: ({ name: string; description: string; input_schema: unknown } | { type: 'web_search_20250305'; name: 'web_search'; max_uses: number })[];
 	maxTokens?: number;
 	onText: (text: string) => void;
 	/** Called when Claude starts writing a tool call (before its arguments are complete). */
@@ -214,6 +224,7 @@ export async function streamClaudeTurn(options: {
 
 	const blocks: any[] = [];
 	let stopReason = '';
+	const sources = new Map<string, string>();
 	const receive = (event: any) => {
 		if (event.type === 'error') {
 			const kind = event.error?.type;
@@ -228,6 +239,9 @@ export async function streamClaudeTurn(options: {
 			if (event.delta.type === 'text_delta') {
 				block.text = (block.text || '') + event.delta.text;
 				options.onText(event.delta.text);
+			} else if (event.delta.type === 'citations_delta') {
+				const { url, title } = event.delta.citation ?? {};
+				if (url) sources.set(url, String(title || url));
 			} else if (event.delta.type === 'input_json_delta') {
 				block.partial += event.delta.partial_json;
 				options.onToolProgress?.(block.name, block.partial.length);
@@ -278,7 +292,7 @@ export async function streamClaudeTurn(options: {
 			? { type: 'tool_use', id: block.id, name: block.name, input: block.input ?? {} }
 			: { type: 'text', text: block.text });
 	const calls = content.filter((block) => block.type === 'tool_use').map((block) => ({ id: block.id, name: block.name, args: block.input }));
-	return { calls, content, stopReason };
+	return { calls, content, stopReason, sources: [...sources].map(([url, title]) => ({ url, title })) };
 }
 
 /** 登録済みキーで利用できる Claude モデル一覧（新しい順）を取得する。 */
