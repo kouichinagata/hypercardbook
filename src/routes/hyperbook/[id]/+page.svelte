@@ -5,6 +5,8 @@
     import { effectivePlanFromUser } from '$lib/plan';
     import { DEFAULT_ACTIVE_PLUGIN_IDS } from '$lib/plugins';
     import Card from '$lib/components/Card.svelte';
+    import SecretDocument from '$lib/components/SecretDocument.svelte';
+    import { parseBookFrontmatter } from '$lib/book-frontmatter';
     import { page } from '$app/state';
     import SignNavigator from '$lib/signature/SignNavigator.svelte';
     import { aiRequestHeaders } from '$lib/ai-model';
@@ -117,8 +119,10 @@
     });
 </script>
 
-{#if isCard}
-    <Card 
+{#if parseBookFrontmatter(data.markdown).secret}
+    <SecretDocument markdown={data.markdown} docRef={data.id} backUrl={data.isEmbed ? '' : data.backUrl} />
+{:else if isCard}
+    <Card
         markdown={data.markdown} 
         id={data.id} 
         backUrl={data.backUrl} 

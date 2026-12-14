@@ -15,6 +15,7 @@ export function documentClient() {
 export type DocumentRow = { id: string; user_id: string; title: string; markdown_content: string; cover_image?: string; theme_color?: string; author?: string; is_public: boolean; slug?: string; version?: number };
 export function documentKind(markdown: string) {
     const fm = parseBookFrontmatter(markdown);
+    if (fm.secret) return null; // never listed, attached or opened in PapeRobo
     const source = markdown.match(/^---\s*([\s\S]*?)\s*---/)?.[1].match(/^source_app:\s*(.+)$/m)?.[1]?.trim();
     if (source === 'hypertv') return 'scenariobook';
     if (['card', 'miniapp', 'hyperrobo', 'paperobo'].includes(fm.playMode)) return fm.playMode;

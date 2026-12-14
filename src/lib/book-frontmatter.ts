@@ -14,6 +14,8 @@ export interface BookFrontmatter {
     ddcCode: string;
     /** `db_mode: template`: page 1's fields are used on every page (HyperBook DB) */
     dbMode: string;
+    /** `secret: true`: a private document with encrypted fields */
+    secret?: boolean;
     /** id と play_mode の両方が書かれている（本文として扱ってよい全文か） */
     hasIdentity: boolean;
 }
@@ -53,6 +55,7 @@ export function parseBookFrontmatter(markdown: string): BookFrontmatter {
                 if (k === 'published_at') fm.publishedAt = v;
                 if (k === 'ddc_code') fm.ddcCode = v;
                 if (k === 'db_mode') fm.dbMode = v;
+                if (k === 'secret') fm.secret = v === 'true';
             }
         });
     }

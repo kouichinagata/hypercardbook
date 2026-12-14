@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { marked } from 'marked';
+import { parseBookFrontmatter } from '$lib/book-frontmatter';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
     try {
@@ -15,6 +16,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
         if (!markdown) {
             return json({ error: 'No markdown content provided.' }, { status: 400 });
+        }
+
+        if (parseBookFrontmatter(markdown).secret) {
+            return json({ error: 'Secret documents cannot be published.' }, { status: 400 });
         }
 
         // Parse frontmatter

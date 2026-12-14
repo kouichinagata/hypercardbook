@@ -1,5 +1,7 @@
 <script lang="ts">
     import Card from '$lib/components/Card.svelte';
+    import SecretDocument from '$lib/components/SecretDocument.svelte';
+    import { parseBookFrontmatter } from '$lib/book-frontmatter';
     import { DEFAULT_ACTIVE_PLUGIN_IDS } from '$lib/plugins';
     import { onMount } from 'svelte';
     import { page } from '$app/state';
@@ -86,11 +88,14 @@
     {#if data.isMiniApp}<script src="/js/paperobo-ask.v1.js"></script>{/if}
 </svelte:head>
 
-<Card 
+{#if parseBookFrontmatter(data.markdown).secret}
+    <SecretDocument markdown={data.markdown} docRef={data.id} backUrl={data.isEmbed ? '' : data.backUrl} />
+{:else}
+<Card
     {markdown}
-    id={data.id} 
-    backUrl={data.backUrl} 
-    isEmbed={data.isEmbed} 
+    id={data.id}
+    backUrl={data.backUrl}
+    isEmbed={data.isEmbed}
     isMiniApp={data.isMiniApp}
     showNewTab={!data.isEmbed}
     activePluginIds={activePluginIds}
@@ -98,6 +103,7 @@
     onMarkdownChange={(next: string) => (markdown = next)}
     {signer}
 />
+{/if}
 
 {#if page.url.searchParams.get('sign') === '1'}
     <SignNavigator />

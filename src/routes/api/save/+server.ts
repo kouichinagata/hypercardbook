@@ -44,6 +44,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
             return json({ error: 'Contracts cannot be shared by link.' }, { status: 400 });
         }
         let existingLinkAccess: boolean | undefined;
+        if (fm.secret && (resolvedIsPublic === true || resolvedLinkAccess === true)) {
+            return json({ error: 'Secret documents cannot be shared.' }, { status: 400 });
+        }
 
         if (id && isUuid) {
             bookData.id = id;
@@ -80,6 +83,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         bookData.link_access = bookData.is_public === true ? false : (resolvedLinkAccess ?? existingLinkAccess ?? false);
         // A contract that was already link-shared (not possible through this API) never keeps the flag
         if (bookData.link_access && !canShareByLink(markdown)) bookData.link_access = false;
+
+        if (fm.secret) Object.assign(bookData, { is_public: false, link_access: false, published_at: null });
 
         const { data, error: dbError } = await supabase
             .from('books')

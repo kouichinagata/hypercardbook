@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { effectivePlanFromUser, isPaidPlan } from '$lib/plan';
+import { parseBookFrontmatter } from '$lib/book-frontmatter';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
     try {
@@ -18,6 +19,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
         if (!markdown || !filename) {
             return json({ error: 'Missing markdown or filename.' }, { status: 400 });
+        }
+
+        if (parseBookFrontmatter(markdown).secret) {
+            return json({ error: 'Secret documents cannot be published.' }, { status: 400 });
         }
 
         const token = session.user?.user_metadata?.github_token;

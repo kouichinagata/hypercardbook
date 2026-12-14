@@ -6,6 +6,7 @@
     import { goto, invalidateAll } from '$app/navigation';
     import Book from '$lib/components/Book.svelte';
     import Card from '$lib/components/Card.svelte';
+    import SecretDocument from '$lib/components/SecretDocument.svelte';
     import AiModelPicker from '$lib/components/AiModelPicker.svelte';
     import { DEFAULT_ACTIVE_PLUGIN_IDS } from '$lib/plugins';
     import { AI_KEYS_CHANGED_EVENT, aiRequestHeaders, hasUserGeminiKey, imageModelLabel, imageRequestHeaders, selectedImageModel } from '$lib/ai-model';
@@ -2568,7 +2569,9 @@ ${markdown}
         <div class="panel-body">
             <div class="preview-container" class:hidden={activeTab !== 'preview'}>
                 {#key runKey}
-                {#if mode === 'card'}
+                {#if parseBookFrontmatter(runMarkdown || '').secret}
+                    <SecretDocument markdown={runMarkdown} docRef={bookUuid || (mode === 'card' ? cardSlug : '')} />
+                {:else if mode === 'card'}
                     <div onclick={handleWebViewClick} role="presentation" class="preview-scroll-wrapper" style="width: 100%; height: 100%; overflow-y: auto;">
                         <Card markdown={runMarkdown} id={bookUuid || cardSlug} isEmbed={true} showNewTab={false} activePluginIds={activePluginIds} currentUserId={data.currentUserId} onMarkdownChange={applySignedMarkdown} {signer} />
                     </div>
