@@ -4,7 +4,7 @@
 // Fields and slots are numbered on fieldView(markdown), as the server does (a HyperBook template shows page 1's fields on every page).
 import { tick } from 'svelte';
 import { isComplete, signSlotKinds, replaceSignMarkers, changeableSignKinds, replaceChangeableSigns, replaceSignedImages, replaceStampImages, type SignKind } from './markers';
-import { replaceFieldMarkers, validateInput, scanFields, setFieldInMarkdown, changeableValues, applyChangeableValues, isImageUrl, type FieldMarker } from './fields';
+import { replaceFieldMarkers, validateInput, hasConfirmFields, scanFields, setFieldInMarkdown, changeableValues, applyChangeableValues, isImageUrl, type FieldMarker } from './fields';
 import { validateFormula, type RemoteTables } from './formula';
 import { replaceConfirmedCalcs } from './calc';
 import { calcResults, deletePage, fieldStore, fieldView, insertPage, pageOfLine } from '../hyperbook-db';
@@ -41,6 +41,13 @@ export type VerifyHost = {
     pages?: boolean;
     /** The tables an XLOOKUP reads in other documents (see RemoteCalcTables) */
     remote?: RemoteTables;
+    /** A `secret: true` document: its saved names, and how to save, show or copy one. Without it, secret boxes are disabled */
+    secrets?: {
+        has: (name: string) => boolean;
+        save: (name: string, value: string) => Promise<boolean>;
+        reveal: (name: string) => Promise<string | null>;
+        copy: (name: string) => Promise<void>;
+    };
 };
 
 const ROOT = '.verify-root';
@@ -185,8 +192,52 @@ export class VerifyView {
         else this.keepChangeable(index, url);
     }
 
+    /** The typed value goes to the server and leaves the box; only ******** stays. A confirmed box is then closed */
+    async #saveSecret(box: HTMLInputElement) {
+        const value = box.value;
+        const secrets = this.#host().secrets;
+        if (!value || !secrets || !(await secrets.save(box.dataset.name!, value))) return;
+        this.#maskSecret(box);
+        box.placeholder = '********';
+        const buttons = box.parentElement!.querySelectorAll<HTMLButtonElement>('button');
+        if (box.dataset.confirm) {
+            box.disabled = true;
+            buttons.forEach((b) => b.remove());
+        } else buttons.forEach((b) => (b.hidden = false));
+    }
+
+    #maskSecret(box: HTMLInputElement) {
+        box.value = '';
+        box.type = 'password';
+        const show = box.parentElement!.querySelector('[data-secret="show"]');
+        if (show) show.textContent = 'Show';
+    }
+
+    async #secretButton(button: HTMLButtonElement) {
+        const box = button.parentElement!.querySelector('input')!;
+        const secrets = this.#host().secrets;
+        if (!secrets) return;
+        if (button.dataset.secret === 'confirm') {
+            if (!box.value) alert('Enter a value.');
+            else if (confirm(`Confirm ${box.dataset.name}? It cannot be shown or changed afterwards.`)) await this.#saveSecret(box);
+        } else if (button.dataset.secret === 'copy') await secrets.copy(box.dataset.name!);
+        else if (box.type === 'text') this.#maskSecret(box);
+        else {
+            const value = await secrets.reveal(box.dataset.name!);
+            if (value === null) return;
+            box.type = 'text';
+            box.value = value;
+            button.textContent = 'Hide';
+        }
+    }
+
     handleBodyChange = (e: Event) => {
         const box = e.target as HTMLInputElement | HTMLTextAreaElement | null;
+        if (box?.classList.contains('field-secret')) {
+            // A Confirm box is saved by its button only
+            if (!box.dataset.confirm) this.#saveSecret(box as HTMLInputElement);
+            return;
+        }
         const slotEl = box?.closest?.('.field-slot[data-changeable]') as HTMLElement | null;
         if (!box || !slotEl || !this.changeableLive) return;
         const index = Number(slotEl.dataset.field);
@@ -363,6 +414,11 @@ export class VerifyView {
     }
 
     handleBodyClick = (e: MouseEvent) => {
+        const secretButton = (e.target as HTMLElement | null)?.closest?.('[data-secret]') as HTMLButtonElement | null;
+        if (secretButton) {
+            this.#secretButton(secretButton);
+            return;
+        }
         const imgButton = (e.target as HTMLElement | null)?.closest?.('.field-img-url, .field-img-remove') as HTMLButtonElement | null;
         if (imgButton) {
             const slotEl = imgButton.closest('.field-slot') as HTMLElement | null;
@@ -416,7 +472,7 @@ export class VerifyView {
         const el = (e.target as HTMLElement | null)?.closest?.('.sign-pending') as HTMLElement | null;
         if (!el || !this.slotIsSignable(Number(el.dataset.slot))) return;
         // The last signature completes the document and locks its fields
-        if (this.signKinds.length === 1 && scanFields(this.view).some((f) => f.confirm)) {
+        if (this.signKinds.length === 1 && hasConfirmFields(this.view)) {
             alert('Fill in every field before the last signature.');
             return;
         }
@@ -496,7 +552,17 @@ export class VerifyView {
         return slot(`<input class="field-input" type="text" value="${attr(value)}"${maxlength}${spec.type === 'digits' ? ' inputmode="numeric" pattern="[0-9]*"' : ''}${off}>`);
     }
 
+    #secretHtml(field: FieldMarker): string {
+        const secrets = this.#host().secrets;
+        const has = !!secrets?.has(field.name!);
+        const off = !secrets ? ' disabled title="Works in a document with secret: true"' : field.confirm && has ? ' disabled' : '';
+        const button = (action: string, label: string, hidden = false) => `<button type="button" class="field-ok" data-secret="${action}"${hidden ? ' hidden' : ''}>${label}</button>`;
+        const buttons = !secrets ? '' : field.confirm ? (has ? '' : button('confirm', 'Confirm')) : button('show', 'Show', !has) + button('copy', 'Copy', !has);
+        return `<span class="field-slot"><input class="field-input field-secret" type="password" data-name="${field.name}"${field.confirm ? ' data-confirm="1"' : ''} aria-label="${field.name}" autocomplete="new-password" placeholder="${has ? '********' : 'Not set'}"${off}>${buttons}</span>`;
+    }
+
     #renderField(field: FieldMarker, results: Map<number, string>): string {
+        if (field.kind === 'secret') return this.#secretHtml(field);
         if (!field.confirm) return this.#renderChangeableField(field, results);
         const off = this.fieldsLive ? '' : ' disabled';
         const n = field.index;
@@ -555,13 +621,14 @@ export class VerifyView {
     }
 
     /** The view (frontmatter included) with every field replaced by its HTML; fields are numbered on the whole view, as the server does */
-    renderFields(): string {
+    renderFields(source: string = this.view): string {
         // Results are calculated on the view as it is; a confirmed calc (not a field) is held by a mark meanwhile
-        const results = calcResults(this.view, this.#host().remote);
+        // (a secret document holds every "<" as \u0002, see holdTags: a formula needs the real one; the positions stay the same)
+        const results = calcResults(source.replace(/\u0002/g, '<'), this.#host().remote);
         const confirmed: string[] = [];
-        const marked = replaceConfirmedCalcs(this.view, results, (r) => `\u0000CALC${confirmed.push(r) - 1}\u0000`);
+        const marked = replaceConfirmedCalcs(source, results, (r) => `\u0000CALC${confirmed.push(r) - 1}\u0000`);
         const byStart = new Map<number, string>();
-        const fields = scanFields(this.view);
+        const fields = scanFields(source);
         scanFields(marked).forEach((f, i) => {
             const r = results.get(fields[i].start);
             if (r !== undefined) byStart.set(f.start, r);
@@ -573,8 +640,8 @@ export class VerifyView {
     /** Seals, signatures and signature slots as HTML (slots are numbered in order, so pass the text with the frontmatter removed only) */
     renderSlots(md: string): string {
         // Seals pressed before the signature sit left-aligned in a row of inline boxes, so many of them wrap onto new lines
-        let out = replaceStampImages(md, (url) => `<span class="sign-slot sign-stamp"><img src="${url}" alt="seal"></span>`);
-        out = replaceSignedImages(out, (url) => `<span class="sign-slot sign-signed"><img src="${url}" alt="signature"></span>`);
+        let out = replaceStampImages(md, (url) => `<span class="sign-slot sign-stamp"><img src="${attr(url)}" alt="seal"></span>`);
+        out = replaceSignedImages(out, (url) => `<span class="sign-slot sign-signed"><img src="${attr(url)}" alt="signature"></span>`);
         out = replaceSignMarkers(out, (slot) => this.#renderSignSlot(slot));
         return replaceChangeableSigns(out, (slot, _kind, url) => this.#renderChangeableSlot(slot, url));
     }

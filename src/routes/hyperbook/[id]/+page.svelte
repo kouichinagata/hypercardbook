@@ -120,7 +120,7 @@
 </script>
 
 {#if parseBookFrontmatter(data.markdown).secret}
-    <SecretDocument markdown={data.markdown} docRef={data.id} backUrl={data.isEmbed ? '' : data.backUrl} />
+    <SecretDocument {markdown} docRef={data.id} backUrl={data.isEmbed ? '' : data.backUrl} {signer} onMarkdownChange={(next: string) => (markdown = next)} />
 {:else if isCard}
     <Card
         markdown={data.markdown} 

@@ -1,3 +1,9 @@
+//   secret   $API_KEY={{MarkdownAIsecret}}, only in a `secret: true` document: a masked box. The value never goes into the
+//            Markdown: it is saved encrypted on the server. For what should not be kept as plain text in a program, rather than
+//            for what is critical: the owner can show, hide, copy and change it any number of times.
+//            $API_KEY={{MarkdownAIsecretConfirm}}: for what must stay safe. Entered once with its Confirm button, then never
+//            shown again and used only by the Skill as it was at that moment (see secret-grant.ts). The marker stays as it is.
+//            The two are different things: a value saved in one is not readable as the other.
 // MarkdownAI form fields in Markdown. Each kind comes in two versions:
 //   {{MarkdownAIinputConfirm:…}} / {{MarkdownAIcheckConfirm}} / {{MarkdownAIradioConfirm}}
 //            Confirmed once with its Confirm button: the marker is replaced and never comes back. An input, img or calc Confirm
@@ -34,7 +40,7 @@
 //            no `"`. No Confirm version, no value kept in the document.
 import { validateFormula } from './formula.ts';
 
-export type FieldKind = 'input' | 'check' | 'radio' | 'slider' | 'select' | 'button' | 'img' | 'calc' | 'skill';
+export type FieldKind = 'input' | 'check' | 'radio' | 'slider' | 'select' | 'button' | 'img' | 'calc' | 'skill' | 'secret';
 export type InputSpec = { type: 'text' | 'digits'; length: number | null; fixed: boolean } | { type: 'date' } | { type: 'time' } | { type: 'textarea' };
 export type FieldValue = string | boolean;
 
@@ -62,6 +68,8 @@ export type FieldMarker = {
     page?: 'new' | 'delete';
     /** Skill only: the Skill name, the prompt, and the JavaScript variable written before it (`ret = `), if any */
     skill?: string;
+    /** Secret only: the name written before it (`$API_KEY=`) */
+    name?: string;
     prompt?: string;
     variable?: string;
     /** Changeable fields only: the order among the changeable fields */
@@ -71,7 +79,7 @@ export type FieldMarker = {
     lastInGroup?: boolean;
 };
 
-const MARKER = /\{\{\s*MarkdownAI(input|check|radio|slider|button|img|skill)(Confirm)?(?:\s*:\s*([^\s{}=]+))?(?:\s*=((?:(?!\}\})[^\r\n])*?))?\s*\}\}/g;
+const MARKER = /\{\{\s*MarkdownAI(input|check|radio|slider|button|img|skill|secret)(Confirm)?(?:\s*:\s*([^\s{}=]+))?(?:\s*=((?:(?!\}\})[^\r\n])*?))?\s*\}\}/g;
 // A select block: the opening marker, list items one per line, the closing marker of the same version
 const SELECT = /\{\{\s*MarkdownAIselect(Confirm)?\s*\}\}[ \t]*\r?\n((?:[ \t]*[-*+][ \t]+[^\r\n]*\r?\n)+)[ \t]*\{\{\s*\/MarkdownAIselect\1\s*\}\}/g;
 const SELECT_ITEM = /^([ \t]*[-*+][ \t]+)(.*?)(?:[ \t]*=[ \t]*x)?[ \t]*$/;
@@ -84,6 +92,8 @@ const CODE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g;
 const CALC = /\{\{\s*MarkdownAIcalc(Confirm)?(?:\s*([:=])\s*([^\s{}|]*))?\s*\}\}/g;
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SKILL_PROMPT = /^\s*"([^"]+)"\s*$/;
+// `$NAME=` right before a secret field: the name its value is kept under
+const SECRET_LABEL = /\$([A-Za-z_][A-Za-z0-9_]{0,63})[ \t]*=[ \t]*$/;
 // `ret = ` right before a skill button: the JavaScript variable its value goes to
 const SKILL_VARIABLE = /(?:^|[^A-Za-z0-9_$])([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*$/;
 
@@ -200,6 +210,12 @@ export function scanFields(markdown: string): FieldMarker[] {
                         field.raw = markdown.slice(field.start, field.end);
                     }
                     delete field.saved;
+                } else if (kind === 'secret') {
+                    const lineStart = markdown.lastIndexOf('\n', start - 1) + 1;
+                    const label = markdown.slice(lineStart, start).match(SECRET_LABEL);
+                    if (arg !== undefined || saved !== undefined || !label) continue;
+                    field.name = label[1];
+                    delete field.saved;
                 } else if (kind === 'img') {
                     if (arg !== undefined) continue;
                     field.value = saved === undefined ? '' : saved.trim();
@@ -236,8 +252,8 @@ export function scanFields(markdown: string): FieldMarker[] {
     fields.forEach((f, n) => (f.index = n));
     let changeable = 0;
     fields.forEach((f) => {
-        // A changeable button (Mailto, page, skill) has no value to keep
-        if (!f.confirm && f.kind !== 'button' && f.kind !== 'skill') f.changeable = changeable++;
+        // A changeable button (Mailto, page, skill) and a secret have no value to keep in the Markdown
+        if (!f.confirm && f.kind !== 'button' && f.kind !== 'skill' && f.kind !== 'secret') f.changeable = changeable++;
         if (f.kind === 'check' && !f.confirm && f.saved !== undefined) f.checked = f.saved.trim() === 'x';
         if (f.kind !== 'radio') return;
         const [first, last] = radioGroup(fields, f.index);
@@ -282,7 +298,7 @@ export function hasFields(markdown: string): boolean {
 
 /** Confirm fields not confirmed yet (they must all be confirmed before the last signature) */
 export function hasConfirmFields(markdown: string): boolean {
-    return scanFields(markdown).some((f) => f.confirm);
+    return scanFields(markdown).some((f) => f.confirm && f.kind !== 'secret');
 }
 
 /** True for an image URL an img field can keep */
@@ -367,6 +383,7 @@ export function setFieldInMarkdown(markdown: string, index: number, value: Field
     const target = fields[index];
     if (!target) return null;
     const replacements = new Map<number, string>();
+    if (target.kind === 'secret') return null;
     if (target.kind === 'button') {
         // Only the Confirm button is set: it was sent once, at `value` (2026/11/22 10:30 (UTC+09:00))
         if (!target.confirm || typeof value !== 'string' || !SENT_AT.test(value)) return null;

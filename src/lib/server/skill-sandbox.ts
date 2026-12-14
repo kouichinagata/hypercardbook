@@ -2,7 +2,7 @@ import { Sandbox } from '@vercel/sandbox';
 import type { SkillFile } from '$lib/skill-md';
 
 // Skill の scripts/*.py|*.js を Vercel Sandbox（使い捨ての microVM）で実行する。
-// 信頼できないコードを想定し、外部通信なし・短いタイムアウト・1 vCPU・非永続で起動する。
+// 信頼できないコードを想定し、短いタイムアウト・1 vCPU・非永続で起動する。外部通信は、秘密の文書で持ち主が許可した先だけ。
 const SANDBOX_TIMEOUT_MS = 30_000;
 const OUTPUT_MAX = 20_000;
 const ARGS_MAX = 20;
@@ -26,7 +26,8 @@ function clip(text: string): string {
     return text.length > OUTPUT_MAX ? `${text.slice(0, OUTPUT_MAX)}\n…(truncated)` : text;
 }
 
-export async function runSkillScript(files: SkillFile[], scriptPath: string, args: string[] = []): Promise<SkillScriptResult> {
+/** `env` / `hosts`: only for a run with secrets (see /api/skill-exec); without them there is no network */
+export async function runSkillScript(files: SkillFile[], scriptPath: string, args: string[] = [], options: { env?: Record<string, string>; hosts?: string[] } = {}): Promise<SkillScriptResult> {
     const interpreter = interpreterFor(scriptPath);
     if (!interpreter || !scriptPath.startsWith('scripts/') || !files.some(file => file.path === scriptPath)) {
         return { success: false, exitCode: null, stdout: '', stderr: '', error: 'Only existing scripts/*.py or scripts/*.js files can be run.' };
@@ -39,13 +40,13 @@ export async function runSkillScript(files: SkillFile[], scriptPath: string, arg
         sandbox = await Sandbox.create({
             resources: { vcpus: 1 },
             timeout: SANDBOX_TIMEOUT_MS,
-            networkPolicy: 'deny-all',
+            networkPolicy: options.hosts?.length ? { allow: options.hosts } : 'deny-all',
             persistent: false
         });
         await sandbox.writeFiles(files.map(file => ({ path: file.path, content: Buffer.from(file.content, 'utf8') })));
 
         // writeFiles と runCommand は同じ既定の作業ディレクトリを基準にするので、相対パスで揃える
-        const result = await sandbox.runCommand(interpreter, [scriptPath, ...safeArgs]);
+        const result = await sandbox.runCommand({ cmd: interpreter, args: [scriptPath, ...safeArgs], env: options.env });
         const [stdout, stderr] = await Promise.all([result.stdout(), result.stderr()]);
         const timedOut = result.exitCode !== 0 && Date.now() - startedAt >= SANDBOX_TIMEOUT_MS;
         return {

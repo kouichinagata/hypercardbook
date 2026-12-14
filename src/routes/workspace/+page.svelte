@@ -2570,7 +2570,7 @@ ${markdown}
             <div class="preview-container" class:hidden={activeTab !== 'preview'}>
                 {#key runKey}
                 {#if parseBookFrontmatter(runMarkdown || '').secret}
-                    <SecretDocument markdown={runMarkdown} docRef={bookUuid || (mode === 'card' ? cardSlug : '')} />
+                    <SecretDocument markdown={runMarkdown} docRef={bookUuid || (mode === 'card' ? cardSlug : '')} onMarkdownChange={applySignedMarkdown} {signer} />
                 {:else if mode === 'card'}
                     <div onclick={handleWebViewClick} role="presentation" class="preview-scroll-wrapper" style="width: 100%; height: 100%; overflow-y: auto;">
                         <Card markdown={runMarkdown} id={bookUuid || cardSlug} isEmbed={true} showNewTab={false} activePluginIds={activePluginIds} currentUserId={data.currentUserId} onMarkdownChange={applySignedMarkdown} {signer} />

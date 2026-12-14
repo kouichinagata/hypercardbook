@@ -16,6 +16,9 @@ export interface BookFrontmatter {
     dbMode: string;
     /** `secret: true`: a private document with encrypted fields */
     secret?: boolean;
+    /** Secret document: the Skill that may use its values, and the hosts that Skill may send them to */
+    skill?: string;
+    hosts?: string[];
     /** id と play_mode の両方が書かれている（本文として扱ってよい全文か） */
     hasIdentity: boolean;
 }
@@ -56,6 +59,8 @@ export function parseBookFrontmatter(markdown: string): BookFrontmatter {
                 if (k === 'ddc_code') fm.ddcCode = v;
                 if (k === 'db_mode') fm.dbMode = v;
                 if (k === 'secret') fm.secret = v === 'true';
+                if (k === 'skill') fm.skill = v;
+                if (k === 'hosts') fm.hosts = v.split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
             }
         });
     }

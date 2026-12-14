@@ -1,5 +1,6 @@
 // A template is a card with MarkdownAI variables that is not itself a contract: opening it outside the workspace
 // makes a contract (one document per signing), and the contract is the one that is filled and signed.
+import { parseBookFrontmatter } from '../book-frontmatter.ts';
 import { hasFields } from './fields.ts';
 import { changeableSignKinds, signatureImageUrls, signSlotKinds } from './markers.ts';
 
@@ -30,7 +31,8 @@ export function isVerifyDocument(markdown: string): boolean {
 
 /** Has a variable and is not a contract. The owner's own signature may already be in it. */
 export function isTemplate(markdown: string): boolean {
-    if (isSystemBook(markdown)) return false;
+    // A secret document is filled in as itself: its values belong to this one document
+    if (isSystemBook(markdown) || parseBookFrontmatter(markdown).secret) return false;
     if (!signSlotKinds(markdown).length && !changeableSignKinds(markdown).length && !hasFields(markdown)) return false;
     return !isContract(markdown);
 }

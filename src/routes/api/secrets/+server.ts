@@ -1,45 +1,81 @@
 import { json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import type { RequestHandler } from './$types';
-import { parseBookFrontmatter } from '$lib/book-frontmatter';
-import { SECRET_NAME } from '$lib/secret-doc';
+import { isSecretName, secretFields } from '$lib/secret-doc';
+import { ownSecretBook } from '$lib/server/secret-book';
 import { decryptSecret, encryptSecret } from '$lib/server/secret-crypto';
-import { adminClient } from '$lib/server/signatures';
+import { secretContext, secretGrant } from '$lib/server/secret-grant';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply = (body: object, status = 200) => json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
-// The owner's secret values of a `secret: true` document. `ref` is the book's UUID or slug.
+// The secret boxes of the owner's `secret: true` document.
+// reveal returns a {{MarkdownAIsecret}} value only. A Card's script on this origin could call it too, so what must stay safe
+// is a {{MarkdownAIsecretConfirm}}: no action returns one.
 export const POST: RequestHandler = async ({ request, locals, url }) => {
     if (request.headers.get('origin') !== url.origin) return reply({ error: 'Forbidden.' }, 403);
     if (!locals.session) return reply({ error: 'Please log in.' }, 401);
-    const { action, ref, name, value } = await request.json().catch(() => ({}));
-    if (typeof ref !== 'string' || !ref || !['list', 'reveal', 'set', 'delete'].includes(action) ||
-        (action !== 'list' && (typeof name !== 'string' || !SECRET_NAME.test(name))) ||
+    const { action, ref, name, value, grant, shown } = await request.json().catch(() => ({}));
+    if (typeof ref !== 'string' || !ref || !['list', 'set', 'reveal'].includes(action) ||
+        (action !== 'list' && (typeof name !== 'string' || !isSecretName(name))) ||
         (action === 'set' && (typeof value !== 'string' || !value || value.length > 4000))) {
         return reply({ error: 'Invalid request.' }, 400);
     }
-    if (!env.SECRET_DB_KEY) return reply({ error: 'Secret storage is not configured.' }, 503);
+    const key = env.SECRET_DB_KEY;
+    if (!key) return reply({ error: 'Secret storage is not configured.' }, 503);
 
-    const admin = adminClient();
-    const { data: book, error: bookError } = await admin.from('books').select('id, markdown_content')
-        .eq(UUID.test(ref) ? 'id' : 'slug', ref).eq('user_id', locals.session.user.id).maybeSingle();
-    if (bookError) return reply({ error: 'Could not read the document.' }, 500);
-    if (!book || !parseBookFrontmatter(book.markdown_content || '').secret) return reply({ error: 'Secret document not found.' }, 404);
+    try {
+        const book = await ownSecretBook(locals.session.user.id, ref);
+        if (!book) return reply({ error: 'Secret document not found.' }, 404);
+        const current = await secretGrant(locals.supabase, locals.session.user.id, book.fm);
+        const fields = secretFields(book.markdown);
+        const table = () => book.admin.from('document_secrets');
+        const { data, error } = await table().select('name, value').eq('book_id', book.id);
+        if (error) throw error;
+        // The saved value as the field is now written; null when there is none, or when it was saved for something else
+        const open = (n: string): string | null => {
+            const row = data.find((r) => r.name === n);
+            try {
+                return row ? decryptSecret(row.value, secretContext(book.id, n, !!fields.get(n), current.grant), key) : null;
+            } catch {
+                return null;
+            }
+        };
 
-    const table = () => admin.from('document_secrets');
-    const context = `${book.id}:${name}`;
-    if (action === 'list') {
-        const { data, error } = await table().select('name').eq('book_id', book.id);
-        return error ? reply({ error: 'Could not load.' }, 500) : reply({ names: data.map((row) => row.name) });
+        if (action === 'list') {
+            // A line taken out of the Markdown (or renamed) takes its value with it. Done when the document is opened, not on
+            // each autosave, which also runs halfway through an edit. `shown`: the names on screen, whose save may be on its way
+            const kept = new Set([...fields.keys(), ...(Array.isArray(shown) ? shown : [])]);
+            const names = data.map((row) => row.name as string);
+            const gone = names.filter((n) => !kept.has(n));
+            if (gone.length) {
+                const { error: deleteError } = await table().delete().eq('book_id', book.id).in('name', gone);
+                if (deleteError) throw deleteError;
+            }
+            const usable = names.filter((n) => fields.has(n) && open(n) !== null);
+            const retype = names.filter((n) => fields.has(n) && !usable.includes(n));
+            return reply({ names: usable, retype, skill: current.skill, hosts: current.hosts, grant: current.grant, problem: current.problem });
+        }
+
+        const confirm = fields.get(name);
+        if (confirm === undefined) return reply({ error: 'This document has no field with that name.' }, 400);
+        if (action === 'reveal') {
+            if (confirm) return reply({ error: 'A confirmed value is never shown.' }, 403);
+            const saved = open(name);
+            return saved === null ? reply({ error: 'No saved value.' }, 404) : reply({ value: saved });
+        }
+        if (confirm) {
+            if (current.problem) return reply({ error: current.problem }, 400);
+            // What the owner was shown is what the value is tied to
+            if (grant !== current.grant) return reply({ error: 'The Skill or hosts changed. Reload the page and check them.' }, 409);
+            if (open(name) !== null) return reply({ error: `${name} is already confirmed.` }, 409);
+        }
+        const { error: saveError } = await table().upsert(
+            { book_id: book.id, name, value: encryptSecret(value, secretContext(book.id, name, confirm, current.grant), key), updated_at: new Date().toISOString() },
+            { onConflict: 'book_id,name' });
+        if (saveError) throw saveError;
+        return reply({ ok: true });
+    } catch (err) {
+        console.error('Secret storage failed:', err);
+        return reply({ error: 'Could not access secret storage.' }, 500);
     }
-    if (action === 'reveal') {
-        const { data, error } = await table().select('value').eq('book_id', book.id).eq('name', name).maybeSingle();
-        if (error || !data) return reply({ error: 'No saved value.' }, 404);
-        return reply({ value: decryptSecret(data.value, context, env.SECRET_DB_KEY) });
-    }
-    const { error } = action === 'set'
-        ? await table().upsert({ book_id: book.id, name, value: encryptSecret(value, context, env.SECRET_DB_KEY), updated_at: new Date().toISOString() }, { onConflict: 'book_id,name' })
-        : await table().delete().eq('book_id', book.id).eq('name', name);
-    return error ? reply({ error: 'Could not save.' }, 500) : reply({ ok: true });
 };
