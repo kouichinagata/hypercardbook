@@ -58,9 +58,9 @@ description: "HyperCardBookのミニアプリ（play_mode: miniapp）やブラ�
 - `<script>` に書く。これだけで、URLで開いたとき（PapeRoboのチャット内を含む）に動く。
 - `<img onerror="...">` や `new Function(...)` でコードを起動する書き方は使わない。安全対策（HTMLの洗浄）を入れると動かなくなり、他人のデータに触れる経路にもなるため。
 
-## 4. PapeRobo連携（Ask / Say）
-どちらも PapeRobo のチャット内で開いたときだけ使える。`paperobo` は読み込み済みなので、自分で用意しない。APIキーやログインは不要。
-**Proプラン以上のみ。** Standard・Freeでは呼べず、`PLAN_REQUIRED` で失敗する。
+## 4. PapeRobo連携（ask / say / listen）
+いずれも PapeRobo のチャット内で開いたときだけ使える。`paperobo` は読み込み済みなので、自分で用意しない。APIキーやログインは不要。
+**ask と say は Proプラン以上のみ。** Standard・Freeでは呼べず、`PLAN_REQUIRED` で失敗する。
 
 ### ask：AIに質問する
 - `await paperobo.ask(prompt)`。`prompt` は平文かMarkdown（8000文字まで）。AIは、ミニアプリを開いたチャットの会話も参照して答える。戻り値はMarkdownの文字列。
@@ -71,6 +71,12 @@ description: "HyperCardBookのミニアプリ（play_mode: miniapp）やブラ�
 - グループ・1対1・AIとのチャットで使える。
 - say ではAIは自動で起動・返信しない。次にAIが呼ばれたとき、say の内容は会話履歴として参照される。
 - 例：日程調整の結果を `say` で全員に共有する。
+
+### listen：チャットからの問いかけに答える
+- `paperobo.listen(async ({ action }) => 'Markdown')`。PapeRobo から問いかけが来ると関数が呼ばれ、**`return` した文章（平文かMarkdown、8000文字まで、空は不可）が返事になる**。
+- `action` は頼まれた操作の名前（英数字）。無いときは、今の状態を返す。
+- 登録できる関数は1つ。`listen` の戻り値の関数を呼ぶと、待ち受けをやめる。
+- 例：`paperobo.listen(async () => '現在の集計は' + count + '件です。');`
 
 ### エラー
 - 失敗すると `code` 付きのError。必ず `catch` して、AIやチャットなしでも使えるようにする。

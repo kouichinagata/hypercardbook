@@ -4,6 +4,8 @@
 //   The prompt is posted only to PapeRobo's window; PapeRobo answers with its own sign-in, AI keys and the chat that opened the MiniApp.
 //   ask() may be called many times; PapeRobo allows it on Pro and above only (otherwise it rejects with the plan error PapeRobo returns).
 // await paperobo.say('Message'); // posts to the PapeRobo group chat as the MiniApp itself (no AI reply is triggered); Pro and above only
+// paperobo.listen(async ({ action }) => 'Markdown'); // answers PapeRobo: what the function returns is the reply; returns a function that stops listening
+//   The messages are still named paperobo:hear, as PapeRobo sends them.
 //   Errors have a code: NOT_IN_PAPEROBO, INVALID_PROMPT, INVALID_TEXT, TIMEOUT, or what PapeRobo returns (e.g. a plan restriction).
 (function (w) {
     if (w.paperobo && w.paperobo.ask) return;
@@ -83,12 +85,12 @@
         });
     }
 
-    var hearHandler;
-    function hear(handler) {
-        if (typeof handler !== 'function') throw new TypeError('Hear requires a handler.');
-        hearHandler = handler;
+    var listenHandler;
+    function listen(handler) {
+        if (typeof handler !== 'function') throw new TypeError('paperobo.listen needs a function.');
+        listenHandler = handler;
         return function () {
-            if (hearHandler === handler) hearHandler = undefined;
+            if (listenHandler === handler) listenHandler = undefined;
         };
     }
 
@@ -99,24 +101,24 @@
             !/^[A-Za-z0-9-]{1,80}$/.test(data.id)) return;
         var result = { type: 'paperobo:hear:result', id: data.id };
         try {
-            if (!hearHandler) throw failure('NOT_AVAILABLE', 'No Hear handler is registered.');
+            if (!listenHandler) throw failure('NOT_AVAILABLE', 'This MiniApp is not listening.');
             if (data.action !== undefined && (typeof data.action !== 'string' ||
                 !/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(data.action))) {
-                throw failure('INVALID_ACTION', 'Invalid Hear action.');
+                throw failure('INVALID_ACTION', 'Invalid action.');
             }
-            var markdown = await hearHandler({ action: data.action });
+            var markdown = await listenHandler({ action: data.action });
             if (typeof markdown !== 'string' || !markdown.trim() || markdown.length > MAX_SAY) {
-                throw failure('INVALID_RESULT', 'Hear must return non-empty Markdown up to 8000 characters.');
+                throw failure('INVALID_RESULT', 'The paperobo.listen function must return non-empty Markdown of up to 8000 characters.');
             }
             result.markdown = markdown;
         } catch (error) {
             result.error = {
                 code: error?.code || 'HEAR_FAILED',
-                message: typeof error?.message === 'string' ? error.message.slice(0, 500) : 'Hear failed.'
+                message: typeof error?.message === 'string' ? error.message.slice(0, 500) : 'The MiniApp could not answer.'
             };
         }
         w.parent.postMessage(result, event.origin);
     });
 
-    w.paperobo = Object.freeze({ ask: ask, say: say, hear: hear });
+    w.paperobo = Object.freeze({ ask: ask, say: say, listen: listen });
 })(window);

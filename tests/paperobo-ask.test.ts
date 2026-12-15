@@ -86,13 +86,14 @@ test('say with reply returns the character name and Markdown', async () => {
     assert.equal(answer.markdown, '**Hello**');
 });
 
-test('Hear accepts the parent only and returns state and action results until unregistered', async () => {
+test('listen accepts the parent only and returns state and action results until unregistered', async () => {
     const app = miniApp();
     const actions: (string | undefined)[] = [];
-    const unregister = app.w.paperobo.hear(async ({ action }: { action?: string }) => {
+    const unregister = app.w.paperobo.listen(async ({ action }: { action?: string }) => {
         actions.push(action);
         return action ? '**Running**' : '**Stopped**';
     });
+    assert.equal(app.w.paperobo.hear, undefined);
     const operation = { type: 'paperobo:hear', id: 'run', action: 'Run' };
     await app.reply(operation, 'https://evil.example');
     await app.reply(operation, undefined, {});
