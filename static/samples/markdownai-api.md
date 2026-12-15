@@ -17,7 +17,7 @@ For engineers and AI assistants that write Cards, Books and MiniApps on HyperCar
 | 2. **MarkdownAIVerify** | Fields plus signatures: contracts and certificates |
 | 3. **MiniApp** | An app in a PapeRobo chat. It exchanges information with the other people through the chat and its AI |
 | 4. **Database** | **HyperBook DB**: a card-type database used on screen. **MarkdownAI DB**: the same data for programs, over HTTP. **Secret DB**: a safe place for API keys |
-| 5. **Component** | Dynamic pages with htmx instead of React, Cards as JS, CSS and Web Components, Skills as server programs |
+| 5. **Component** | Dynamic pages with htmx instead of React, Cards as JS, CSS and Web Components. **Skills as server programs**: your JavaScript or Python runs on the server |
 
 ### One file, one program
 
@@ -31,6 +31,7 @@ When a program grows, split it into Cards:
 | Parts of a screen | Web Components, each in its own Card |
 | Content that changes without reloading | htmx, with each fragment in its own Card |
 | Large CSS and JavaScript | A Card that holds only CSS, and a Card that holds only JavaScript |
+| Work for the server | A Skill as a server program |
 
 Part 5 shows how to write each of them.
 
@@ -463,7 +464,30 @@ Any Card can then use it:
 
 ### A Skill as a server program
 
-`POST /api/skill-exec` runs a script of your own Skill on the server, without AI. Use it to call another service with an API key. The values of the Secret DB reach the script as environment variables and never reach the Card.
+A Skill is not only for AI. `POST /api/skill-exec` runs a JavaScript or Python script of your own Skill on the server, without AI, and returns what it prints. A Card is the screen and the Skill is its server program, so you need no server of your own.
+
+| Use | Example |
+|---|---|
+| Server processing | Calculate, convert or check data in Python or JavaScript |
+| Code that stays on the server | Rules and formulas that are not in the source of the Card |
+| Calling another service | Use an API key from the Secret DB. The key reaches the script as an environment variable and never reaches the Card |
+
+The Secret DB document names the Skill to run, so one is needed even when there is no key:
+
+```markdown
+---
+id: estimate-server
+title: Estimate Server
+play_mode: card
+secret: true
+skill: estimate
+---
+# Runs the Skill "estimate"
+```
+
+Add `hosts` to connect to other services, and `$API_KEY=` to use a key. Without `hosts`, the script has no network.
+
+This example calls another service with a key.
 
 In the Card:
 
@@ -491,10 +515,11 @@ main().catch((e) => { console.error(e.message); process.exit(1); });
 ```
 
 - `doc` is the id or UUID of the Secret DB document, which names the Skill.
-- `script` is a `.js` or `.py` file in the Skill's `scripts/` folder.
+- `script` is a `.js` or `.py` file in the Skill's `scripts/` folder. It can read the other files of the Skill.
 - `args` is a list of strings: up to 20, each up to 1000 characters.
 - Only the owner can run it, signed in on `www.hypercardbook.org`, with the Pro plan or above.
-- One run takes up to 30 seconds. The limit is 30 runs a minute.
+- One run takes up to 30 seconds, and the output up to 20,000 characters. The limit is 30 runs a minute.
+- Every run starts new and keeps no files. Save results in MarkdownAI DB from the Card.
 
 ## MarkdownWeb coding conventions
 
