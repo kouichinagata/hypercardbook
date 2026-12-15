@@ -2599,19 +2599,32 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                     </button>
                 </div>
             </div>
-            <!-- Plan Mode Display with 📱 PapeRobo button on the right end -->
+            <!-- Plan Mode Display with ❓ (the public API Card) and 📱 PapeRobo buttons on the right end -->
             <div class="prompt-plan-mode" style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px; margin-bottom: 0;">
                 <span>
                     Plan: {currentPlan === 'enterprise' ? 'Enterprise' : currentPlan === 'pro' ? 'Pro' : currentPlan === 'standard' ? 'Standard' : 'Free'}
                 </span>
-                <button
-                    type="button"
-                    class="split-view-trigger-btn"
-                    onclick={() => isPromptCallOpen = true}
-                    title="Open Split View with PapeRobo"
-                >
-                    📱
-                </button>
+                <div style="display: flex; align-items: center;">
+                    <a
+                        class="split-view-trigger-btn"
+                        href="/hypercard/markdownai-api"
+                        target="_blank"
+                        rel="noopener"
+                        title="MarkdownAI Public API"
+                        aria-label="MarkdownAI Public API"
+                        style="text-decoration: none;"
+                    >
+                        ❓
+                    </a>
+                    <button
+                        type="button"
+                        class="split-view-trigger-btn"
+                        onclick={() => isPromptCallOpen = true}
+                        title="Open Split View with PapeRobo"
+                    >
+                        📱
+                    </button>
+                </div>
             </div>
         </form>
     </div>

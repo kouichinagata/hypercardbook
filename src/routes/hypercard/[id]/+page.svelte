@@ -8,7 +8,8 @@
     import SignNavigator from '$lib/signature/SignNavigator.svelte';
     import { aiRequestHeaders } from '$lib/ai-model';
     import type { SkillRunResult } from '$lib/signature/skill-vars';
-    import { hasFields } from '$lib/signature/fields';
+    import { hasFields, setFieldInMarkdown } from '$lib/signature/fields';
+    import { fieldStore, fieldView } from '$lib/hyperbook-db';
     import { changeableSignKinds, hasSignMarkers } from '$lib/signature/markers';
 
     let { data } = $props();
@@ -22,6 +23,7 @@
     const signUrl = `/hypercard/${encodeURIComponent(data.id)}/sign`;
 
     onMount(async () => {
+        if (data.isSystem) return;
         if (!hasSignMarkers(markdown) && !changeableSignKinds(markdown).length && !hasFields(markdown)) return;
         try {
             const res = await fetch(signUrl);
@@ -71,6 +73,11 @@
     };
 
     async function fillField(index: number, value: string | boolean) {
+        if (data.isSystem) {
+            const next = setFieldInMarkdown(fieldView(markdown), index, value);
+            if (next === null) throw new Error('That value does not fit the field.');
+            return fieldStore(markdown, next) ?? markdown;
+        }
         const res = await fetch(signUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', ...(data.shareTicket ? { 'x-paperobo-share': data.shareTicket } : {}) },

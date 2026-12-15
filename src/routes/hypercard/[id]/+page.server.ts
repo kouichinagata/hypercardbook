@@ -61,6 +61,8 @@ export const load: PageServerLoad = async ({ params, locals, url, fetch, setHead
             id,
             backUrl,
             isEmbed,
+            // A system Card (a file, not in the books table) has nowhere to save: its fields work on screen only
+            isSystem: !row,
             // Only MiniApps get the PapeRobo Ask API (paperobo.ask)
             isMiniApp: isMiniApp(parseBookFrontmatter(markdownContent).playMode),
             currentUserId: ownerId,
