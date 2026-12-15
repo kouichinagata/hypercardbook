@@ -102,11 +102,11 @@ Note: {{MarkdownAIinput:textarea}}
 | `{{MarkdownAIselect}}` … `{{/MarkdownAIselect}}` | 中に Markdown のリストを書く選択肢 | 選んだ項目の末尾に `=x` |
 
 - 入力欄はユーザーが何度でも書き換えられ、値は Book に保存されます。
-- `Confirm` の付いた入力欄（`{{MarkdownAIinputConfirm}}` など）は、一度だけ確定する書類用です。DB には使いません。
+- `Confirm` の付いた入力欄（`{{MarkdownAIinputConfirm}}` など）は、一度確定すると変えられません。DB の項目には使いません。
 - ` ``` ` のコードブロックや `` ` `` の中に書いた `{{MarkdownAI…}}` は入力欄になりません。
 
 ## 気をつけること
 
-- 入力欄のある Book はテンプレートとして扱われ、Book のページを開くと、そのテンプレートから自分用の DB が作られます。データはその DB に入ります。
+- `db_mode: template` の Book はテンプレートとして扱われ、Book のページを開くと、そのテンプレートから自分用の DB が作られます。データはその DB に入ります。`db_mode` のない Book は、その Book にそのまま保存されます。
 - ページ区切りの `***` は、コードブロックの外で、その行に `***` だけを書きます。
 - 新しく作るときは、Book 全体を1つの markdown コードブロックで出します。直すときは `edit_book` で、頼まれたところだけを変えます。

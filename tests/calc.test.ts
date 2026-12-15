@@ -122,7 +122,8 @@ test('calc is a field: changeable keeps its formula after =, Confirm keeps it af
     const fields = scanFields(md);
     assert.deepEqual(fields.map((x) => [x.kind, x.confirm, x.value]), [['calc', false, '1+1'], ['calc', true, '']]);
     assert.equal(isVerifyDocument(md), true);
-    assert.equal(isTemplate(md), true);
+    assert.equal(isTemplate(md), false);
+    assert.equal(isTemplate(`---\ndb_mode: template\n---\n${md}`), true);
     assert.equal(hasConfirmFields(md), true);
     assert.equal(setFieldInMarkdown(md, 0, '2*3'), 'A {{MarkdownAIcalc=2*3}} B {{MarkdownAIcalcConfirm}}');
     assert.equal(setFieldInMarkdown(md, 0, ''), 'A {{MarkdownAIcalc}} B {{MarkdownAIcalcConfirm}}');

@@ -98,7 +98,7 @@
     {#if skill}<p class="note">Saved values can be used by the Skill "{skill}"{hosts.length ? `, which may send them to ${hosts.join(', ')}` : ' (no network access)'}.</p>{/if}
     {#if message}<p role="status">{message}</p>{/if}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="verify-root markdown-body" onclick={verify.handleBodyClick} onchange={verify.handleBodyChange} oninput={verify.handleBodyInput}>
+    <div class="verify-root verify-styled markdown-body" onclick={verify.handleBodyClick} onchange={verify.handleBodyChange} oninput={verify.handleBodyInput}>
         {@html html}
     </div>
 </div>

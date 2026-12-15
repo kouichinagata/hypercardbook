@@ -6,7 +6,7 @@ import { scanFields } from '$lib/signature/fields';
 import { fieldView } from '$lib/hyperbook-db';
 import { resolveTextAi } from '$lib/server/ai-text';
 import { effectivePlanFromUser, isProPlan } from '$lib/plan';
-import { isTemplate } from '$lib/signature/contract';
+import { isTemplate, mayFillDocument } from '$lib/signature/contract';
 import { documentSecret } from '$lib/server/paperoboDocuments';
 import { verifyDocumentTicket } from '$lib/server/paperoboDocumentTicket';
 
@@ -14,9 +14,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function findBook(id: string) {
     const admin = adminClient();
-    const query = admin.from('books').select('id, user_id, version, slug');
+    const query = admin.from('books').select('id, user_id, version, slug, is_public, link_access');
     const { data } = await (UUID.test(id) ? query.eq('id', id) : query.eq('slug', id)).maybeSingle();
-    return { admin, book: data as { id: string; user_id: string; version: number; slug?: string } | null };
+    return { admin, book: data as { id: string; user_id: string; version: number; slug?: string; is_public?: boolean; link_access?: boolean } | null };
 }
 
 /** Who opened the document from PapeRobo: the viewer in a valid preview ticket for this document, so a signature can be traced to a HyperCardBook user */
@@ -41,6 +41,9 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
     // A template is edited in the workspace only, even by its owner: here it can be tried but not filled or signed
     const { data: row } = await admin.from('books').select('markdown_content').eq('id', book.id).maybeSingle();
     if (isTemplate(row?.markdown_content || '')) return json({ error: 'Templates can only be edited in the workspace.' }, { status: 403 });
+    // A document with fields only is changed as itself: by its owner, or by anyone with the UUID link when it is link-shared (slugs are guessable)
+    const linkShared = book.link_access === true && !book.is_public && UUID.test(params.id);
+    if (!mayFillDocument(row?.markdown_content || '', { owner: !!userId && userId === book.user_id, linkShared })) return json({ error: 'Only the owner can change this document.' }, { status: 403 });
     // Form fields are for the person the card is handed to: anyone with the link fills them, logged in or not
     if (body.field) {
         const actor = userId && userId === book.user_id ? ({ type: 'owner', userId } as const) : ({ type: 'guest' } as const);

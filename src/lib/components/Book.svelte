@@ -8,7 +8,7 @@
     import './verify-fields.css';
     import SignaturePad from '$lib/signature/SignaturePad.svelte';
     import SkillDialog from '$lib/signature/SkillDialog.svelte';
-    import { isVerifyDocument } from '$lib/signature/contract';
+    import { isVerifyDocument, usesVerify } from '$lib/signature/contract';
     import { RemoteCalcTables } from '$lib/signature/remote-calc.svelte';
     import { evaluateCalcs, hasCalcs, replaceConfirmedCalcs } from '$lib/signature/calc';
     import { takeScripts } from '$lib/markdown-scripts';
@@ -50,6 +50,8 @@
     $effect(() => remote.load(markdown || ''));
     const verify = new VerifyView(() => ({ markdown, signer, onMarkdownChange, pages: true, remote: remote.get }));
     let hasVerify = $derived(isVerifyDocument(markdown || ''));
+    // A book with fields only keeps the browser's own fields
+    let verifyStyled = $derived(usesVerify(markdown || ''));
 
     // Iframe postMessage connection states
     let iframeSource: MessageEventSource | null = null;
@@ -1366,6 +1368,7 @@
     >
         <div 
             class="book-body verify-root" 
+            class:verify-styled={verifyStyled}
             class:opened={isOpened} 
             onclick={(e) => { verify.handleBodyClick(e); handleBookClick(e); }}
             onchange={verify.handleBodyChange}

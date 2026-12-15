@@ -5,7 +5,7 @@
     import './verify-fields.css';
     import SignaturePad from '$lib/signature/SignaturePad.svelte';
     import SkillDialog from '$lib/signature/SkillDialog.svelte';
-    import { isVerifyDocument } from '$lib/signature/contract';
+    import { usesVerify } from '$lib/signature/contract';
     import { cardStyles, renderCardHtml } from '$lib/card-html';
     import { VerifyView, type VerifySigner } from '$lib/signature/verify-view.svelte';
     import { RemoteCalcTables } from '$lib/signature/remote-calc.svelte';
@@ -279,8 +279,8 @@
     $effect(() => remote.load(markdown || ''));
     const verify = new VerifyView(() => ({ markdown, signer, onMarkdownChange, remote: remote.get }));
 
-    // Templates and contracts get the business-document theme; an ordinary card (even with its own HTML form) does not
-    let verifyDoc = $derived(isVerifyDocument(markdown));
+    // A document to sign gets the business-document theme and the styled fields; a card with fields only gets neither
+    let verifyDoc = $derived(usesVerify(markdown));
 
     // Fields are numbered on the whole Markdown, as the server does
     let cardBodyHtml = $derived(markdown ? renderCardHtml(verify.renderFields(), { slots: (md) => verify.renderSlots(md) }) : '');
@@ -371,7 +371,7 @@
 
         <div class="card-webview-frame" class:mini-app={isMiniApp} data-theme-color={['white', 'black', 'blue', 'pink', 'gold'].includes(cardThemeColor) ? cardThemeColor : 'white'} style={!['white', 'black', 'blue', 'pink', 'gold'].includes(cardThemeColor) ? `background-color: ${cardThemeColor};` : ''} class:embed-mode={isEmbed}>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="card-webview-body verify-root markdown-body" data-card-body={bodyId} bind:this={bodyEl} onclick={verify.handleBodyClick} onchange={verify.handleBodyChange} oninput={verify.handleBodyInput}>
+            <div class="card-webview-body verify-root markdown-body" class:verify-styled={verifyDoc} data-card-body={bodyId} bind:this={bodyEl} onclick={verify.handleBodyClick} onchange={verify.handleBodyChange} oninput={verify.handleBodyInput}>
                 {#if verifyDoc}
                     <div class="markdown-verify">{@html cardBodyHtml}</div>
                 {:else}

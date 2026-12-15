@@ -1,5 +1,6 @@
-// A template is a card with MarkdownAI variables that is not itself a contract: opening it outside the workspace
-// makes a contract (one document per signing), and the contract is the one that is filled and signed.
+// A template is a document with signature slots, or with `db_mode: template` and fields, that is not itself a contract:
+// opening it outside the workspace makes a contract (one document per signing), and the contract is the one that is filled and signed.
+// A document with fields only (no signature, no `db_mode: template`) is not a template: it is filled in as itself.
 import { parseBookFrontmatter } from '../book-frontmatter.ts';
 import { hasFields } from './fields.ts';
 import { changeableSignKinds, signatureImageUrls, signSlotKinds } from './markers.ts';
@@ -29,12 +30,31 @@ export function isVerifyDocument(markdown: string): boolean {
     );
 }
 
-/** Has a variable and is not a contract. The owner's own signature may already be in it. */
+/**
+ * A document to sign: signature slots, signed images, or a contract made from such a template. It gets the Verify styles.
+ * A copy of a fields-only template (it keeps `db_mode: template`) is not one.
+ */
+export function usesVerify(markdown: string): boolean {
+    if (isSystemBook(markdown)) return false;
+    if (signSlotKinds(markdown).length || changeableSignKinds(markdown).length || signatureImageUrls(markdown).length) return true;
+    return isContract(markdown) && parseBookFrontmatter(markdown).dbMode !== 'template';
+}
+
+/**
+ * Who may change the fields of a document at its own URL. One to sign, and any copy made from a template, is filled by whoever
+ * has its link (see sign/+server.ts). One with fields only is its owner's, or anyone's with the UUID link when it is link-shared.
+ */
+export function mayFillDocument(markdown: string, by: { owner: boolean; linkShared: boolean }): boolean {
+    return by.owner || by.linkShared || usesVerify(markdown) || isContract(markdown);
+}
+
+/** Copied when opened. The owner's own signature may already be in it. */
 export function isTemplate(markdown: string): boolean {
     // A secret document is filled in as itself: its values belong to this one document
     if (isSystemBook(markdown) || parseBookFrontmatter(markdown).secret) return false;
     if (!signSlotKinds(markdown).length && !changeableSignKinds(markdown).length && !hasFields(markdown)) return false;
-    return !isContract(markdown);
+    if (isContract(markdown)) return false;
+    return usesVerify(markdown) || parseBookFrontmatter(markdown).dbMode === 'template';
 }
 
 /** "2026-11-03 15:20" in Japan time: tells contracts made from one template apart */

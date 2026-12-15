@@ -53,7 +53,8 @@ test('a radio knows its group and which option is last', () => {
 
 test('a template has variables and is not a contract; the owner may have signed it', async () => {
     const { isTemplate, contractMarkdown } = await import('../src/lib/signature/contract.ts');
-    assert.equal(isTemplate('---\nid: a\nplay_mode: card\n---\n{{MarkdownAIinputConfirm:xxxx}}'), true);
+    assert.equal(isTemplate('---\nid: a\nplay_mode: card\n---\n{{MarkdownAIinputConfirm:xxxx}}'), false);
+    assert.equal(isTemplate('---\nid: a\nplay_mode: card\ndb_mode: template\n---\n{{MarkdownAIinputConfirm:xxxx}}'), true);
     assert.equal(isTemplate('{{MarkdownAIverifyConfirm}}'), true);
     assert.equal(isTemplate('plain text'), false);
     assert.equal(isTemplate('---\ncontract_source_id: t\n---\n{{MarkdownAIcheckConfirm}}'), false);

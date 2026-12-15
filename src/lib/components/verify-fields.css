@@ -1,11 +1,12 @@
-/* MarkdownAI fields and signature slots, shared by Card and Book (inside .verify-root, see verify-view.svelte.ts) */
-.verify-root .field-slot {
+/* MarkdownAI fields and signature slots, shared by Card and Book. Only for a document to sign (.verify-styled, see usesVerify);
+   a document with fields only has the browser's own fields, and its CSS is the author's. */
+.verify-styled .field-slot {
     display: inline-flex;
     gap: 6px;
     align-items: flex-start;
     vertical-align: middle;
 }
-.verify-root .field-input {
+.verify-styled .field-input {
     padding: 4px 8px;
     border: 1px solid #bbb;
     border-radius: 6px;
@@ -13,10 +14,10 @@
     background: #fffbe0;
     color: #222;
 }
-.verify-root textarea.field-input {
+.verify-styled textarea.field-input {
     min-width: 16em;
 }
-.verify-root .field-ok {
+.verify-styled .field-ok {
     padding: 4px 10px;
     border: 1px solid #888;
     border-radius: 6px;
@@ -24,24 +25,24 @@
     color: #222;
     cursor: pointer;
 }
-.verify-root .field-ok:disabled {
+.verify-styled .field-ok:disabled {
     opacity: 0.5;
     cursor: default;
 }
-.verify-root .field-range {
+.verify-styled .field-range {
     vertical-align: middle;
     accent-color: #b58900;
 }
-.verify-root .field-range-value {
+.verify-styled .field-range-value {
     min-width: 2.5em;
     text-align: right;
     font-variant-numeric: tabular-nums;
 }
-.verify-root .field-mailto,
-.verify-root .field-page,
-.verify-root .field-skill,
-.verify-root .field-img-url,
-.verify-root .field-img-remove {
+.verify-styled .field-mailto,
+.verify-styled .field-page,
+.verify-styled .field-skill,
+.verify-styled .field-img-url,
+.verify-styled .field-img-remove {
     padding: 4px 12px;
     border: 1px solid #888;
     border-radius: 6px;
@@ -49,23 +50,23 @@
     color: #222;
     cursor: pointer;
 }
-.verify-root .field-mailto:disabled,
-.verify-root .field-page:disabled,
-.verify-root .field-skill:disabled,
-.verify-root .field-img-url:disabled,
-.verify-root .field-img-remove:disabled {
+.verify-styled .field-mailto:disabled,
+.verify-styled .field-page:disabled,
+.verify-styled .field-skill:disabled,
+.verify-styled .field-img-url:disabled,
+.verify-styled .field-img-remove:disabled {
     opacity: 0.5;
     cursor: default;
 }
-.verify-root .field-slot .field-range-value {
+.verify-styled .field-slot .field-range-value {
     align-self: center;
 }
-.verify-root .field-toggle {
+.verify-styled .field-toggle {
     transform: scale(1.2);
     margin-right: 4px;
     vertical-align: middle;
 }
-.verify-root .sign-slot {
+.verify-styled .sign-slot {
     display: inline-block;
     min-width: 8em;
     padding: 0 0.5em;
@@ -73,52 +74,52 @@
     color: #555;
     vertical-align: middle;
 }
-.verify-root .sign-pending {
+.verify-styled .sign-pending {
     background: #fff6b3;
     cursor: pointer;
 }
-.verify-root .sign-focus {
+.verify-styled .sign-focus {
     outline: 3px solid #f59e0b;
     outline-offset: 2px;
 }
-.verify-root .sign-signed {
+.verify-styled .sign-signed {
     background: #dbeafe;
 }
-.verify-root .sign-again {
+.verify-styled .sign-again {
     cursor: pointer;
 }
-.verify-root .sign-signed img {
+.verify-styled .sign-signed img {
     display: block;
     height: 3.5em;
     width: auto;
     margin: 0;
 }
-.verify-root .sign-stamp {
+.verify-styled .sign-stamp {
     min-width: 0;
     padding: 0;
     margin: 0 0.25em 0.25em 0;
     background: transparent;
 }
-.verify-root .sign-stamp img {
+.verify-styled .sign-stamp img {
     display: block;
     height: 3.5em;
     width: auto;
     margin: 0;
 }
-.verify-root .sign-error {
+.verify-styled .sign-error {
     background: #fecaca;
 }
 /* An image field's buttons sit next to (or below) its image */
-.verify-root .field-slot.field-img {
+.verify-styled .field-slot.field-img {
     display: inline-flex;
     gap: 6px;
     vertical-align: bottom;
 }
-.verify-root .field-formula {
+.verify-styled .field-formula {
     width: 9em;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
-.verify-root .field-calc {
+.verify-styled .field-calc {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     align-self: center;
