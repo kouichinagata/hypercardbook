@@ -28,3 +28,19 @@ test('a contract being signed opens by UUID; a signed copy and an ordinary priva
     assert.ok(!isOpenContract({ slug: 'signed-1-2', markdown_content: '---\nid: c\ncontract_source_id: abc\n---\nx' }));
     assert.ok(!isOpenContract({ slug: 'a', markdown_content: '---\nid: a\nplay_mode: card\n---\ncontract_source_id: abc' }));
 });
+
+test('contractBook reads the body itself, so callers need not ask for it', async () => {
+    const { contractBook } = await import('../src/lib/server/link-access.ts');
+    const id = '2172a046-b421-45e0-be7b-3f683214f5cd';
+    const fake = (row: any) => {
+        const seen: string[] = [];
+        return { seen, client: { from: () => ({ select: (c: string) => (seen.push(c), { eq: () => ({ maybeSingle: async () => ({ data: row }) }) }) }) } };
+    };
+    const contract = { slug: 'contract-1', markdown_content: '---\nid: c\ncontract_source_id: abc\n---\nx', id };
+    const a = fake(contract);
+    assert.equal((await contractBook(id, 'id, user_id', a.client))?.id, id);
+    assert.ok(/markdown_content/.test(a.seen[0]));
+    assert.equal(await contractBook(id, 'id', fake({ ...contract, slug: 'signed-1-2' }).client), null);
+    assert.equal(await contractBook(id, 'id', fake({ slug: 'a', markdown_content: '---\nid: a\n---\nx' }).client), null);
+    assert.equal(await contractBook('contract-1', 'id', fake(contract).client), null);
+});

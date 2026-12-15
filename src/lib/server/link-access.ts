@@ -22,10 +22,10 @@ export function isOpenContract(row: { slug?: string | null; markdown_content?: s
     return !String(row.slug || '').startsWith('signed-') && isContract(row.markdown_content || '');
 }
 
-/** A contract by UUID, read with the server key. `columns` must include markdown_content. Only the Card/HyperBook viewers use it: RLS stays closed, and MiniApp lookups do not see contracts. */
-export async function contractBook(id: string, columns: string): Promise<any | null> {
+/** A contract by UUID, read with the server key; the row always carries slug and markdown_content. Only the Card/HyperBook viewers use it: RLS stays closed, and MiniApp lookups do not see contracts. */
+export async function contractBook(id: string, columns: string, client?: { from: (table: string) => any }): Promise<any | null> {
     if (!isBookUuid(id)) return null;
-    const { documentClient } = await import('./paperoboDocuments');
-    const { data } = await documentClient().from('books').select(`slug, ${columns}`).eq('id', id).maybeSingle();
+    const db = client ?? (await import('./paperoboDocuments')).documentClient();
+    const { data } = await db.from('books').select(`slug, markdown_content, ${columns}`).eq('id', id).maybeSingle();
     return data && isOpenContract(data as any) ? data : null;
 }
