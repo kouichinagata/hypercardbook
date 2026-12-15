@@ -106,20 +106,6 @@
     let markdownHistory = $state<string[]>([]);
     let currentCardIndex = $state(-1);
 
-    function handleHookAiResult(event: { eventName: string; result: string; command?: string }) {
-        chatHistory = [
-            ...chatHistory,
-            {
-                role: 'model',
-                text: `🤖 **[HyperHooks: ${event.eventName}]**\n${event.result}`,
-                at: new Date().toISOString()
-            }
-        ];
-        tick().then(() => {
-            scrollToBottom();
-        });
-    }
-
     let currentInput = $state('');
     let isGenerating = $state(false);
     let errorMsg = $state('');
@@ -262,9 +248,6 @@
             window.removeEventListener('storage', refresh);
         };
     });
-    let isProPlan = $derived(
-        ['pro', 'enterprise'].includes(effectivePlanFromUser(data.session?.user))
-    );
     let maxStorageBytes = $derived.by(() => {
         const plan = effectivePlanFromUser(data.session?.user);
         if (plan === 'enterprise') return 1 * 1024 * 1024 * 1024; // 1GB
@@ -2582,10 +2565,8 @@ ${markdown}
                                 id={bookUuid} 
                                 activePluginIds={activePluginIds} 
                                 bind:currentIndex={currentCardIndex} 
-                                onHookAiResult={handleHookAiResult} 
                                 currentUserId={data.currentUserId}
                                 isWorkspace={true}
-                                isProPlan={isProPlan}
                                 onMarkdownChange={applySignedMarkdown}
                                 {signer}
                             />

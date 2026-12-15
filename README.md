@@ -52,20 +52,6 @@ Write your content once and easily maintain, version, and publish it.
 
 ---
 
-## ⚡ HyperHooks
-
-Customize your books with JavaScript event hooks.
-
-Examples include:
-
-* Page Open
-* Page Close
-* Button Click
-* Timer Events
-* Custom Automation
-
----
-
 ## 🧠 Skills
 
 Create reusable AI behaviors and workflows.

@@ -56,7 +56,7 @@ description: "HyperCardBookのミニアプリ（play_mode: miniapp）やブラ�
 6. HTML書き出しで動いても、Markedレンダリングでも動くようにする。
 ### 起動方法
 - `<script>` に書く。これだけで、URLで開いたとき（PapeRoboのチャット内を含む）に動く。
-- `<img onerror="...">` や `new Function(...)`、`on_open_card` フックでコードを起動する書き方は使わない。安全対策（HTMLの洗浄）を入れると動かなくなり、他人のデータに触れる経路にもなるため。
+- `<img onerror="...">` や `new Function(...)` でコードを起動する書き方は使わない。安全対策（HTMLの洗浄）を入れると動かなくなり、他人のデータに触れる経路にもなるため。
 
 ## 4. PapeRobo連携（Ask / Say）
 どちらも PapeRobo のチャット内で開いたときだけ使える。`paperobo` は読み込み済みなので、自分で用意しない。APIキーやログインは不要。

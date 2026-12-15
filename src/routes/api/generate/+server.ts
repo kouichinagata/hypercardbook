@@ -126,10 +126,7 @@ CRITICAL RULES:
 8. SKILLS:
    - Follow the SKILLS section appended below, if present. Never output [CREATE_SKILL] tags.
 
-9. HYPERHOOKS:
-   - For event hooks (\`on_open_stack\`, \`on_close_stack\`, \`on_open_card\`, \`on_close_card\`, \`on_mouse_up\`), you can use JavaScript with: goCard(index), saveData(key, value), getData(key), alert(msg), or AI instructions starting with "[AI]".
-
-10. NANO BANANA 2 LITE GENERATED IMAGES:
+9. NANO BANANA 2 LITE GENERATED IMAGES:
    - When generate_images returns image URLs (or the prompt contains a "### Generated Images" section), use every provided image URL exactly as written. Never replace, shorten, or fabricate these URLs.
    - For one generated image, place it at the bottom of the most relevant content page unless the user requests another position.
    - For two or more generated images:
@@ -220,10 +217,7 @@ CRITICAL RULES:
  7. SKILLS:
    - Follow the SKILLS section appended below, if present. Never output [CREATE_SKILL] tags.
 
-  8. HYPERHOOKS:
-    - For event hooks (\`on_open_stack\`, \`on_open_stack\`, \`on_open_card\`, \`on_close_card\`, \`on_mouse_up\`), you can use JavaScript with: goCard(index), saveData(key, value), getData(key), alert(msg), or AI instructions starting with "[AI]".
-
-  9. NANO BANANA 2 LITE GENERATED IMAGES:
+  8. NANO BANANA 2 LITE GENERATED IMAGES:
     - When generate_images returns image URLs (or the prompt contains a "### Generated Images" section), use the first provided image URL exactly as written.
     - Place that image at the bottom of the card unless the user requests another position.
 
@@ -471,7 +465,7 @@ ${biographyContext || '(empty - nothing known yet)'}
         // Without edit_images, the manga / picture-book drawing tools must not be used to "edit" an existing picture:
         // they always draw from scratch and never see the current picture.
         const noEditToolNote = imageToolsActive ? '' : ' Image Generation mode is OFF, so edit_images is not available. This tool always draws pictures from scratch and never uses the current picture. If the user wants to change a picture that is already in the book (add the title to the cover, change a color, fix an expression), do NOT use this tool: tell the user to turn on Image Generation mode.';
-        const allowedActivePluginIds = proPlanActive ? activePluginIds : ['hypercard-hook'];
+        const allowedActivePluginIds = proPlanActive ? activePluginIds : [];
 
         // Skills (progressive disclosure): only name + description go into the system prompt.
         // The model loads a skill body with load_skill, and bundled files with read_skill_file.

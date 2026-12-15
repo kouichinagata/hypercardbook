@@ -2,7 +2,6 @@
     import { isCardMarkdown } from '$lib/play-mode';
     import { onMount } from 'svelte';
     import Book from '$lib/components/Book.svelte';
-    import { effectivePlanFromUser } from '$lib/plan';
     import { DEFAULT_ACTIVE_PLUGIN_IDS } from '$lib/plugins';
     import Card from '$lib/components/Card.svelte';
     import SecretDocument from '$lib/components/SecretDocument.svelte';
@@ -18,7 +17,6 @@
 
     let isCard = $derived(isCardMarkdown(data.markdown) || (!data.markdown.includes('play_mode: book') && !/Page\s*\d+:/i.test(data.markdown) && !/(?:^|\n)\s*\*\*\*\s*(?:\n|$)/.test(data.markdown)));
     let activePluginIds = $derived(data.session?.user?.user_metadata?.active_plugin_ids || DEFAULT_ACTIVE_PLUGIN_IDS);
-    let isProPlan = $derived(['pro', 'enterprise'].includes(effectivePlanFromUser(data.session?.user)));
     
     // Signing and fields work as on the card page: anyone with the link signs your / MarkdownAIverify slots; `my` is the owner's (logged in)
     let markdown = $state(data.markdown);
@@ -130,7 +128,7 @@
         activePluginIds={activePluginIds}
     />
 {:else}
-    <Book {markdown} id={data.id} backUrl={data.isEmbed ? '' : data.backUrl} activePluginIds={activePluginIds} language={currentLanguage} currentUserId={data.currentUserId} bind:currentIndex isProPlan={isProPlan} onMarkdownChange={(next: string) => (markdown = next)} {signer} />
+    <Book {markdown} id={data.id} backUrl={data.isEmbed ? '' : data.backUrl} activePluginIds={activePluginIds} language={currentLanguage} currentUserId={data.currentUserId} bind:currentIndex onMarkdownChange={(next: string) => (markdown = next)} {signer} />
 {/if}
 
 {#if !isCard && page.url.searchParams.get('sign') === '1'}

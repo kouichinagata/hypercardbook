@@ -1606,11 +1606,6 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
             id: 'reading-aloud',
             name: 'Reading aloud',
             description: 'Enable native vocal read-aloud option for pages using browser SpeechSynthesis.'
-        },
-        {
-            id: 'hypercard-hook',
-            name: 'HyperCardHook',
-            description: 'Execute custom logic on card open event (openCard).'
         }
     ];
 
@@ -4159,7 +4154,6 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                 activePluginIds={[]} 
                                 language="ja"
                                 currentUserId={data.currentUserId ?? 'global'}
-                                isProPlan={isProPlan}
                             />
                         {/if}
                     {/if}

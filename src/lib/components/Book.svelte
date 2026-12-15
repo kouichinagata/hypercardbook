@@ -5,7 +5,6 @@
     import { browser } from '$app/environment';
 
     import { LANGUAGES } from '$lib/languages';
-    import { aiRequestHeaders } from '$lib/ai-model';
     import './verify-fields.css';
     import SignaturePad from '$lib/signature/SignaturePad.svelte';
     import SkillDialog from '$lib/signature/SkillDialog.svelte';
@@ -23,17 +22,15 @@
         id = '', 
         activePluginIds = [], 
         language = 'ja',
-        onHookAiResult = null,
         currentIndex = $bindable(-1),
         currentUserId = 'global',
         isWorkspace = false,
-        isProPlan = false,
         // MarkdownAI Verify fields and signature slots work as in a Card (see VerifyView)
         onMarkdownChange = undefined,
         signer = undefined
     }: {
         markdown?: string; backUrl?: string; id?: string; activePluginIds?: string[]; language?: string;
-        onHookAiResult?: any; currentIndex?: number; currentUserId?: string; isWorkspace?: boolean; isProPlan?: boolean;
+        currentIndex?: number; currentUserId?: string; isWorkspace?: boolean;
         onMarkdownChange?: (markdown: string) => void;
         signer?: VerifySigner;
     } = $props();
@@ -266,155 +263,11 @@
     let authorBio = $state('');
     let themeColor = $state('black');
     let pageLayout = $state('standard'); // 'standard' | 'full' | 'fill'
-    let parsedId = $state('');
-    let bookId = $derived(id || parsedId);
     let spreads = $state<Array<{ title: string; leftMarkdown: string; rightMarkdown: string }>>([]);
     let bookLocalStyles = $state('');
     let userStyles = $derived(bookLocalStyles);
     let bookmarkHtml = $state('');
-    let hooks = $state<{ [key: string]: string }>({});
     const styleBlockPattern = new RegExp('<' + 'style>([\\s\\S]*?)<' + '[\\/]style>', 'gi');
-
-    // HyperHooks Execution Engine
-    function getCardText(index: number): string {
-        if (index === -1) return "Cover: " + title;
-        if (hasBio && index === total) return authorBio;
-        if (hasToc && index === 0) return "Contents";
-        const dataIndex = hasToc ? index - 1 : index;
-        const spread = spreads[dataIndex];
-        if (!spread) return "";
-        return (spread.leftMarkdown || "") + "\n" + (spread.rightMarkdown || "");
-    }
-
-    function executeLocalHook(scriptText: string, payload: any = {}) {
-        try {
-            const context = {
-                goCard: (index: number) => {
-                    if (index === undefined || index === null || index < 0) return;
-                    currentIndex = index;
-                    currentSubPage = 0;
-                },
-                saveData: (key: string, value: any) => {
-                    if (browser) localStorage.setItem(key, JSON.stringify(value));
-                },
-                getData: (key: string) => {
-                    if (!browser) return null;
-                    const item = localStorage.getItem(key);
-                    try { return item ? JSON.parse(item) : null; } catch { return item; }
-                },
-                alert: (msg: string) => {
-                    if (browser) window.alert(msg);
-                },
-                stackId: bookId,
-                currentCard: currentIndex,
-                cardText: getCardText(currentIndex),
-                ...payload
-            };
-
-            const fn = new Function('context', `
-                with(context) {
-                    ${scriptText}
-                }
-            `);
-            fn(context);
-        } catch (e) {
-            console.error(`[HyperHooks] Local execution error:`, e);
-        }
-    }
-
-    async function executeAiHook(eventName: string, instruction: string, payload: any) {
-        try {
-            const cardText = getCardText(currentIndex);
-            const res = await fetch('/api/hook-ai', {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    ...aiRequestHeaders()
-                },
-                body: JSON.stringify({
-                    eventName,
-                    instruction,
-                    cardText,
-                    stackId: bookId,
-                    currentCard: currentIndex
-                })
-            });
-
-            if (res.ok) {
-                const data = await res.json();
-                if (data.result && onHookAiResult) {
-                    onHookAiResult({
-                        eventName,
-                        result: data.result,
-                        command: data.command
-                    });
-                }
-                if (data.command) {
-                    executeLocalHook(data.command, payload);
-                }
-            } else {
-                console.error(`[HyperHooks] AI execution failed:`, res.statusText);
-            }
-        } catch (err) {
-            console.error(`[HyperHooks] Error executing AI hook:`, err);
-        }
-    }
-
-    async function executeHook(eventName: string, eventPayload: any = {}) {
-        if (!isProPlan) return;
-        const hookContent = hooks[eventName];
-        if (!hookContent) return;
-
-        console.log(`[HyperHooks] Triggered event: ${eventName}`);
-
-        // [AI]タグが含まれているか、またはプログラム的でない（自然言語）場合にAI実行
-        const isAiRequired = hookContent.includes('[AI]') || 
-                             (!hookContent.includes(';') && !hookContent.includes('(') && !/^[a-zA-Z0-9_\s\.\(\)\;\{\}\[\]\'\"]+$/.test(hookContent));
-
-        if (isAiRequired) {
-            console.log(`[HyperHooks] Dynamic AI execution required for event: ${eventName}`);
-            await executeAiHook(eventName, hookContent, eventPayload);
-        } else {
-            console.log(`[HyperHooks] Local execution for event: ${eventName}`);
-            executeLocalHook(hookContent, eventPayload);
-        }
-    }
-
-    // Monitor HyperHooks lifecycle events
-    let prevOpened = false;
-    $effect(() => {
-        const opened = isOpened;
-        untrack(() => {
-            if (opened && !prevOpened) {
-                executeHook('openStack');
-            } else if (!opened && prevOpened) {
-                executeHook('closeStack');
-            }
-            prevOpened = opened;
-        });
-    });
-
-    let prevIndex = -1;
-    let prevSubPage = 0;
-    $effect(() => {
-        const currentIdx = currentIndex;
-        const currentSub = currentSubPage;
-        untrack(() => {
-            if (currentIdx !== prevIndex || currentSub !== prevSubPage) {
-                // closeCard
-                if (prevIndex !== -1) {
-                    executeHook('closeCard', { prevCard: prevIndex, prevSub: prevSubPage });
-                }
-                // openCard
-                if (currentIdx !== -1) {
-                    executeHook('openCard', { currentCard: currentIdx, currentSub: currentSub });
-                }
-            }
-            prevIndex = currentIdx;
-            prevSubPage = currentSub;
-        });
-    });
-
 
     let currentSubPage = $state(0); // 0 = Left page, 1 = Right page (for vertical smartphone mode)
     let isOpened = $state(false);
@@ -688,7 +541,6 @@
         const trimmedMd = md.trim();
         
         // Reset properties
-        let parsedIdLocal = '';
         let parsedTitle = '';
         let parsedAuthor = '';
         let parsedCoverImage = '';
@@ -701,7 +553,6 @@
 
         // Extract frontmatter
         let parsedBookmarkHtml = '';
-        let parsedHooks: typeof hooks = {};
 
         const fmMatch = trimmedMd.match(/^---\s*([\s\S]*?)\s*---/);
         if (fmMatch) {
@@ -712,20 +563,12 @@
                 if (parts.length >= 2) {
                     const k = parts[0].trim();
                     const v = parts.slice(1).join(':').trim();
-                    if (k === 'id') parsedIdLocal = v.replace(/[^a-zA-Z0-9_\-]/g, '');
                     if (k === 'title') parsedTitle = v;
                     if (k === 'author') parsedAuthor = v.replace(/^['"]|['"]$/g, '');
                     if (k === 'cover_image') parsedCoverImage = normalizePath(v);
                     if (k === 'author_image') parsedAuthorImage = normalizePath(v);
                     if (k === 'theme_color') parsedThemeColor = v;
                     if (k === 'layout' || k === 'mode' || k === 'page_mode') parsedPageLayout = v.toLowerCase();
-                    
-                    // Single-line hooks extraction (e.g. on_open_card: goCard(3))
-                    if (k.startsWith('on_') && !v.startsWith('|')) {
-                        // Convert snake_case to camelCase (e.g. on_open_card -> openCard)
-                        const camelKey = k.substring(3).replace(/_([a-z])/g, (_, char) => char.toUpperCase());
-                        parsedHooks[camelKey] = v;
-                    }
                 }
             });
             
@@ -743,14 +586,6 @@
                 if (bookmarkSingleMatch && !bookmarkSingleMatch[1].trim().startsWith('|')) {
                     parsedBookmarkHtml = bookmarkSingleMatch[1].trim();
                 }
-            }
-
-            // Multi-line hooks extraction
-            const hookMatches = fmMatch[1].matchAll(/(on_[a-zA-Z0-9_\-]+):\s*\|\s*\n([\s\S]*?)(?=\n[a-zA-Z0-9_\-]+\s*:|\n---|\s*$)/g);
-            for (const match of hookMatches) {
-                const camelKey = match[1].substring(3).replace(/_([a-z])/g, (_, char) => char.toUpperCase()).trim();
-                const content = match[2].trim();
-                parsedHooks[camelKey] = content;
             }
         }
 
@@ -816,9 +651,7 @@
         themeColor = parsedThemeColor;
         pageLayout = parsedPageLayout;
         spreads = parsedSpreads;
-        parsedId = parsedIdLocal;
         bookmarkHtml = parsedBookmarkHtml;
-        hooks = parsedHooks;
         bookLocalStyles = parsedUserStyles;
     }
 
@@ -1299,8 +1132,6 @@
             return;
         }
         
-        executeHook('mouseUp', { clickEvent: e });
-        
         const isVertical = viewMode === 'vertical';
         
         if (currentIndex === -1) {
@@ -1557,12 +1388,6 @@
             {#if bookmarkHtml}
                 <div class="bookmark-slot" id="bookmarkSlot">
                     {@html bookmarkHtml}
-                </div>
-            {:else if activePluginIds.includes('bookmark-postit') && (hooks.openStack || hooks.closeCard)}
-                <div class="bookmark-slot" id="bookmarkSlot">
-                    <div class="default-bookmark">
-                        📌 しおり
-                    </div>
                 </div>
             {/if}
 
@@ -2573,24 +2398,5 @@
         min-height: 150px !important;
         background-color: rgba(239, 68, 68, 0.05) !important;
         cursor: pointer;
-    }
-
-    .default-bookmark {
-        background: #fef08a;
-        color: #854d0e;
-        padding: 10px 8px;
-        font-family: system-ui, -apple-system, sans-serif;
-        font-size: 11px;
-        font-weight: bold;
-        border-radius: 0 0 4px 4px;
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-        border: 1px solid #fef08a;
-        border-top: none;
-        writing-mode: vertical-rl;
-        letter-spacing: 0.1em;
-        transition: transform 0.2s;
-    }
-    .default-bookmark:hover {
-        transform: translateY(4px);
     }
 </style>
