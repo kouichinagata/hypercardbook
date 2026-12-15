@@ -21,3 +21,10 @@ test('link_access is read from the front matter', () => {
     assert.equal(parseBookFrontmatter('---\nid: a\nplay_mode: card\nlink_access: false\n---\nx').linkAccess, false);
     assert.equal(parseBookFrontmatter('---\nid: a\nplay_mode: card\n---\nx').linkAccess, undefined);
 });
+
+test('a contract being signed opens by UUID; a signed copy and an ordinary private document do not', async () => {
+    const { isOpenContract } = await import('../src/lib/server/link-access.ts');
+    assert.ok(isOpenContract({ slug: 'contract-1', markdown_content: '---\nid: c\ncontract_source_id: abc\n---\nx' }));
+    assert.ok(!isOpenContract({ slug: 'signed-1-2', markdown_content: '---\nid: c\ncontract_source_id: abc\n---\nx' }));
+    assert.ok(!isOpenContract({ slug: 'a', markdown_content: '---\nid: a\nplay_mode: card\n---\ncontract_source_id: abc' }));
+});

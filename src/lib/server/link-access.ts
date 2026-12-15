@@ -1,4 +1,5 @@
 import { isBookUuid } from '../unlisted-mini-app.ts';
+import { isContract } from '../signature/contract.ts';
 
 /** Link-shared books by UUID only (slugs are guessable), read with the server key. RLS is not widened, so they cannot be listed. */
 export async function linkSharedBooks(ids: string[], columns: string): Promise<any[]> {
@@ -14,4 +15,17 @@ export async function linkSharedBooks(ids: string[], columns: string): Promise<a
 export async function addLinkShared(found: any[], refs: string[], columns: string): Promise<void> {
     const missing = refs.filter((ref) => isBookUuid(ref) && !found.some((b) => b.id === ref));
     if (missing.length) found.push(...(await linkSharedBooks(missing, columns)));
+}
+
+/** A contract being signed is opened by its UUID (the owner sends the link to the other signers); a signed copy (slug signed-...) is its holder's own */
+export function isOpenContract(row: { slug?: string | null; markdown_content?: string | null }): boolean {
+    return !String(row.slug || '').startsWith('signed-') && isContract(row.markdown_content || '');
+}
+
+/** A contract by UUID, read with the server key. `columns` must include markdown_content. Only the Card/HyperBook viewers use it: RLS stays closed, and MiniApp lookups do not see contracts. */
+export async function contractBook(id: string, columns: string): Promise<any | null> {
+    if (!isBookUuid(id)) return null;
+    const { documentClient } = await import('./paperoboDocuments');
+    const { data } = await documentClient().from('books').select(`slug, ${columns}`).eq('id', id).maybeSingle();
+    return data && isOpenContract(data as any) ? data : null;
 }

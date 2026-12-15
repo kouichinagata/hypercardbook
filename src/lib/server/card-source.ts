@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import type { ContentRow } from '$lib/content-origin';
 import { sharedDocument } from '$lib/server/paperoboDocuments';
-import { linkSharedBooks } from '$lib/server/link-access';
+import { contractBook, linkSharedBooks } from '$lib/server/link-access';
 
 export type CardSource = {
     markdownContent: string;
@@ -89,6 +89,7 @@ export async function loadCardSource(
     let { data, error: dbError } = await query.single();
     // RLS hides a link-shared document from everyone but its owner: read it by UUID with the server key
     if (!data && isUuid) data = (await linkSharedBooks([id], 'id, markdown_content, user_id, created_at, is_public, link_access'))[0] ?? null;
+    if (!data && isUuid) data = await contractBook(id, 'id, user_id, created_at, is_public, link_access');
 
     if (!data) {
         console.error(`Book not found in DB for ID/slug "${id}":`, dbError);

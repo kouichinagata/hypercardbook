@@ -2,9 +2,9 @@ import { sharedDocument } from '$lib/server/paperoboDocuments';
 import { isCardMarkdown } from '$lib/play-mode';
 import { dev } from '$app/environment';
 import { servedOnMarkdown, viewerRedirect, type ContentRow } from '$lib/content-origin';
-import { linkSharedBooks } from '$lib/server/link-access';
+import { contractBook, linkSharedBooks } from '$lib/server/link-access';
 import { isBookUuid } from '$lib/unlisted-mini-app';
-import { isTemplate } from '$lib/signature/contract';
+import { isContract, isTemplate } from '$lib/signature/contract';
 import { createContract } from '$lib/server/contracts';
 import { adminClient } from '$lib/server/signatures';
 import { effectivePlanFromUser, isPaidPlan } from '$lib/plan';
@@ -92,6 +92,7 @@ export const load: PageServerLoad = async ({ params, locals, url, fetch, setHead
         let { data, error: dbError } = await query.single();
         // RLS hides a link-shared document from everyone but its owner: read it by UUID with the server key
         if (!data && isUuid) data = (await linkSharedBooks([id], 'id, markdown_content, user_id, created_at, is_public, link_access'))[0] ?? null;
+        if (!data && isUuid) data = await contractBook(id, 'id, user_id, created_at, is_public, link_access');
 
         if (!data) {
             console.error(`Book not found in DB for ID/slug "${id}":`, dbError);
@@ -113,7 +114,7 @@ export const load: PageServerLoad = async ({ params, locals, url, fetch, setHead
 
         // Public content created from the cutover (and the standard MiniApps) is served from the markdown domain
         // A link-shared document is not for search engines, caches or referrers
-        if (row?.link_access && !row.is_public) setHeaders({ 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'private, no-store' });
+        if ((row?.link_access || isContract(markdownContent)) && !row?.is_public) setHeaders({ 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'private, no-store' });
         const target = viewerRedirect(url, shareToken ? true : row ? servedOnMarkdown(row, undefined, isBookUuid(id)) : false, dev);
         if (target) throw redirect(302, target);
 
