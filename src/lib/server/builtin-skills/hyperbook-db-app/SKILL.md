@@ -90,6 +90,7 @@ async function dbCall(method, query, body) {
 
 ## 作るときの注意
 
+- **Markdown で書けるものは Markdown で書きます。** タイトル、見出し、説明文、箇条書き、表などに HTML を使いません。HTML は Markdown で書けないものだけに使います。
 - Markdown → HTML → CSS（`<style>`）→ JavaScript（`<script>`）の順で書きます。上の `dbCall` などの関数は、最後の `<script>` に入れます。
 - DB の id（`DB_ID`）は、ユーザーに確認してから Card に書きます。分からなければ聞きます。
 - 一覧・検索の結果は Markdown です。画面に出すときは HTML をエスケープするか、`textContent` を使います。

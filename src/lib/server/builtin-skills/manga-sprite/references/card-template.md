@@ -26,6 +26,7 @@ document.head.appendChild(s);
 ```
 
 ## 書き方の決まり
+- タイトルと説明文は Markdown で書く。HTML はプレーヤーの `<div>` と最後の `<script>` だけにする。
 - `data-sprite` の中の JSON は1行にする。`pages` は画像URLの配列、`panels` は上の例のコマを、全コマ分並べる。
 - `x, y, w, h` は、`detect_manga_panels` が返した値をそのまま使う（0〜1の比率）。
 - `dur` は秒数、`move` は `"zoom"` か `"none"`。

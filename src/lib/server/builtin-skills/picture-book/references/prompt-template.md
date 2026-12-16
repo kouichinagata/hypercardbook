@@ -88,6 +88,7 @@ picture_book: {"style":"soft watercolor picture-book illustration, warm pastel c
 - `layout: full`、`cover_image: {{UNIT_1}}`（表紙の絵）、`author`（作者の名前）を必ず入れる。タイトルと作者名は表紙の絵に描かれる（unit 1 の `title` / `author`）。本は表紙に文字を重ねない。
 - 絵は `<img src="{{UNIT_n}}" alt="">`（見開きは `{{UNIT_n_L}}` / `{{UNIT_n_R}}`、grid は `{{UNIT_n_1}}`〜`{{UNIT_n_4}}`）。`<div class="pb-page">…</div>` は**1行で書き、中に空行を入れない**。文章は `<p class="pb-text">` で絵に重ねる。文章内の改行は `<br>`。
 - 文章だけのカードは `<div class="pb-textpage"><p class="pb-body">…</p></div>`。
+- HTML は、絵に文章を重ねるページと文章だけのページの、上の雛形の形だけに使う。それ以外の見出しや説明文は Markdown で書く。
 - `<style>` ブロックは本に1つだけ、上の内容をそのまま、本の最後に `***` で区切って入れる（CSSだけの区切りはページとして表示されない）。既存の本の `<style>` は、頼まれない限り動かさない。
 - `picture_book:` は **1行のJSON**。中に `---` を入れない。キャラシートのURLは `{{SHEET}}` と書く（システムが差し込む）。
 - 描けなかった絵は、システムが注記に置き換える。

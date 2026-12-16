@@ -9,7 +9,7 @@ description: "HyperCardBookのミニアプリ（play_mode: miniapp）やブラ�
 
 ## 1. フロントマター
 - `id`、`title`、`author: Quark`、`description`、`play_mode: miniapp`、`theme_color` を入れる。
-- 本文に `# タイトル` の見出しは入れない（ユーザーが求めたときだけ）。タイトルはフロントマターに入れる。
+- タイトルはフロントマターに入れる。本文にも出すときは、Markdown の `# タイトル` で書く（`<h1>` や `<div>` で書かない）。
 - 「遊び方」の説明ページは、ユーザーが求めたときだけ付ける。
 - 本棚の表紙色は、ミニアプリごとに `theme_color` で指定する。
 - ユーザーから表紙色の指定がなければ `theme_color: '#F8C8DC'` を使う。指定があればその色を優先する。
@@ -47,6 +47,35 @@ description: "HyperCardBookのミニアプリ（play_mode: miniapp）やブラ�
 - AIが書き換えた直後のプレビューでは、新しい `<script>` はページを読み込み直すまで実行されない。
 ### 決めつけないこと
 - AIは実際の描画を確認できない。「動くはず」と断定せず、「確認できていない」と伝える。
+### Markdown で書けるものは Markdown で書く（最優先）
+- タイトル、見出し、説明文、箇条書き、表、リンク、画像、強調は Markdown で書く。`<h1>`、`<p>`、`<ul>`、`<table>` などで書かない。
+- HTML は、ボタン、入力欄、canvas、JavaScript で書き換える場所など、Markdown で書けないものだけに使う。アプリ全体を1つの `<div>` で囲まない。
+- 文の中の値だけを変えるときは、Markdown の文に `<strong id="…">` や `<span id="…">` だけを入れる。
+- HTML の部品の間や後にも、Markdown を書いてよい。
+- 基本の形:
+```markdown
+# タップカウンター
+
+ボタンを押した回数を数えます。**10回**で達成です。
+
+現在: <strong id="tapCount">0</strong> 回
+
+<div class="tap-app">
+<button type="button" id="tapAdd">数える</button>
+</div>
+
+<style>
+.tap-app button { width: 100%; min-height: 44px; }
+</style>
+
+<script>
+var tapTotal = 0;
+document.getElementById('tapAdd').onclick = function () {
+  tapTotal++;
+  document.getElementById('tapCount').textContent = tapTotal;
+};
+</script>
+```
 ### 記述順
 - 新しく作るときは、フロントマターの後に Markdown → HTML → CSS（`<style>`）→ JavaScript（`<script>`）の順で書く。不要な部分は省いてよい。
 - `<script>` は本文の最後に置く。

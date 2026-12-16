@@ -107,6 +107,7 @@ Note: {{MarkdownAIinput:textarea}}
 
 ## 気をつけること
 
+- **Markdown で書けるものは Markdown で書きます。** タイトル、見出し、説明文、箇条書き、表などに HTML を使いません。HTML は Markdown で書けないものだけに使います。
 - `db_mode: template` の Book はテンプレートとして扱われ、Book のページを開くと、そのテンプレートから自分用の DB が作られます。データはその DB に入ります。`db_mode` のない Book は、その Book にそのまま保存されます。
 - ページ区切りの `***` は、コードブロックの外で、その行に `***` だけを書きます。
 - 新しく作るときは、Book 全体を1つの markdown コードブロックで出します。直すときは `edit_book` で、頼まれたところだけを変えます。
