@@ -6,7 +6,7 @@
 <main lang="en">
     <a href="/">← Back to HyperCardBook</a>
     <h1>Privacy Policy</h1>
-    <p><strong>Last updated: October 5, 2026</strong></p>
+    <p><strong>Last updated: December 17, 2026</strong></p>
     <p>This Privacy Policy explains how Koichi Nagata (“we,” “us,” or “our”) handles information when you use the hosted HyperCardBook and PapeRobo services.</p>
     <p>HyperCardBook is an open-source project available to people around the world. This policy covers the services we operate. Independently hosted versions may have different operators and privacy practices.</p>
 
@@ -24,6 +24,8 @@
     <h2>How We Use Information</h2>
     <p>We use information to authenticate users, provide requested features, generate AI responses, save and publish content at your direction, maintain service security, and investigate technical problems.</p>
     <p>We do not sell your personal information or use connected Google user data for advertising.</p>
+    <p><strong>Development notes (Devlog).</strong> When the AI makes a technical mistake and finds what works, it may save a short technical note linked to your account, so that it does not repeat the mistake in your later chats. Your notes are given only to the AI that works for you, not to the AI of other users. The AI is instructed not to include personal information, and an automatic check refuses notes with contact details, web addresses, identifiers, or credentials. These checks may not catch everything.</p>
+    <p>The operator may read these notes to find common mistakes and improve HyperCardBook for everyone. Only general technical knowledge is added to the service. We do not create these notes while Google Drive is connected to the chat, or from signing documents or secret documents. The notes are deleted when your account is deleted.</p>
 
     <h2>Google Integration</h2>
     <p>If you connect your Google account to PapeRobo, the current integration requests permission to:</p>
@@ -42,7 +44,7 @@
     <p>Retrieved information may be processed by OpenAI to respond to your requests. Enabled actions that send or change external-service content require approval through the application’s confirmation flow.</p>
 
     <h2>AI and Other Service Providers</h2>
-    <p>We use third-party services to provide authentication, hosting, database storage, and AI functionality. These include OpenAI and Supabase, depending on the feature and deployment.</p>
+    <p>We use third-party services to provide authentication, hosting, database storage, and AI functionality. These include Anthropic (Claude), Google (Gemini), OpenAI, and Supabase, depending on the feature and deployment.</p>
     <p>When you use an AI feature, relevant prompts, conversation context, submitted content, audio or images, and retrieved external-service information may be sent to the providers needed to fulfill your request.</p>
     <p>Provider processing and retention are also governed by their applicable terms, privacy policies, and our service configuration.</p>
 
