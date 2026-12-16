@@ -4,7 +4,7 @@ description: "HyperBook DB を共有データベースとして読み書きす�
 ---
 # HyperBook DB を使うアプリの作り方
 
-アプリは Card（またはミニアプリ）で作り、JavaScript の `fetch` で HyperBook DB を読み書きします。先に `card-app` Skill を `load_skill` で読み、ミニアプリなら `mini-app` Skill も読みます。DB の Book の書き方は `hyperbook-db` Skill にあります。
+アプリは Card（またはミニアプリ）で作り、JavaScript の `fetch` で HyperBook DB を読み書きします。先に `card-app` Skill を `load_skill` で読み、ミニアプリなら `miniapp-builder` Skill も読みます。DB の Book の書き方は `hyperbook-db` Skill にあります。
 
 ## API
 
@@ -90,6 +90,7 @@ async function dbCall(method, query, body) {
 
 ## 作るときの注意
 
+- Markdown → HTML → CSS（`<style>`）→ JavaScript（`<script>`）の順で書きます。上の `dbCall` などの関数は、最後の `<script>` に入れます。
 - DB の id（`DB_ID`）は、ユーザーに確認してから Card に書きます。分からなければ聞きます。
 - 一覧・検索の結果は Markdown です。画面に出すときは HTML をエスケープするか、`textContent` を使います。
 - 追加・更新・削除の後は、結果（`page` や `error`）を画面に表示します。

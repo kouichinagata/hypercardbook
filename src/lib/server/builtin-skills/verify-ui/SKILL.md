@@ -64,5 +64,5 @@ Comments: {{MarkdownAIinput:textarea}}
   - **署名欄あり**：いつもテンプレートになります（`db_mode` は不要）。
 - `Confirm` 付きの入力欄（`{{MarkdownAIinputConfirm}}` など）は、一度確定すると画面からは変えられません。署名欄のない Card でも使えます。確定する署名 `{{MarkdownAIverifyConfirm}}` のある契約書・証明書は、`contract-certificate` Skill を使います。
 - 署名欄のない Card には、入力欄の CSS が付きません（ブラウザ標準の見た目）。Card の `<style>` で整えます。署名文書と同じ見た目にするときは、`<link rel="stylesheet" href="/hypercard/markdownai-verify-css">` を書き、本文を `<div class="markdown-verify">` と `</div>` で囲みます（どちらのタグも前後に空行を入れます）。
-- 見た目を整えるときは `card-app` Skill のルール（`<style>` を外側のクラスで囲む、HTML の中に空行を入れない）に従います。
+- 見た目を整えるときは `card-app` Skill のルール（Markdown → HTML → CSS → JavaScript の順で書く、`<style>` を外側のクラスで囲む、HTML の中に空行を入れない）に従います。
 - 新しく作るときは Card 全体を1つの markdown コードブロックで出します。直すときは `edit_card` で、頼まれたところだけを変えます。

@@ -61,14 +61,6 @@ cover_image: {{UNIT_1}}
 picture_book: {"style":"soft watercolor picture-book illustration, warm pastel colors","sheet":"{{SHEET}}","characters":[{"id":"mimi","appearance":"Mimi — a small cream-white rabbit …"}]}
 ---
 
-<style>
-.pb-page { position: relative; width: 100%; height: 100%; }
-.pb-text { position: absolute; left: 6%; right: 6%; bottom: 5%; margin: 0; padding: 0.6em 0.9em; font-family: serif; font-size: 1.3em; line-height: 1.8; text-align: center; color: #3b2f2a; background: rgba(255, 250, 240, 0.82); border-radius: 14px; }
-.pb-textpage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 10%; box-sizing: border-box; background: #fffaf0; }
-.pb-body { margin: 0; font-family: serif; font-size: 1.4em; line-height: 2; text-align: center; color: #3b2f2a; }
-.pb-missing { display: flex; align-items: center; justify-content: center; height: 100%; color: #8a7a70; }
-</style>
-
 <div class="pb-page"><img src="{{UNIT_2}}" alt=""><p class="pb-text">あさが きました。おひさまが のぼります。</p></div>
 
 ***
@@ -82,11 +74,21 @@ picture_book: {"style":"soft watercolor picture-book illustration, warm pastel c
 ***
 
 <div class="pb-textpage"><p class="pb-body">おしまい<br><br>原作：（原作があるときだけ。例：アンデルセン「みにくいアヒルの子」）<br>作：（作者の名前）</p></div>
+
+***
+
+<style>
+.pb-page { position: relative; width: 100%; height: 100%; }
+.pb-text { position: absolute; left: 6%; right: 6%; bottom: 5%; margin: 0; padding: 0.6em 0.9em; font-family: serif; font-size: 1.3em; line-height: 1.8; text-align: center; color: #3b2f2a; background: rgba(255, 250, 240, 0.82); border-radius: 14px; }
+.pb-textpage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 10%; box-sizing: border-box; background: #fffaf0; }
+.pb-body { margin: 0; font-family: serif; font-size: 1.4em; line-height: 2; text-align: center; color: #3b2f2a; }
+.pb-missing { display: flex; align-items: center; justify-content: center; height: 100%; color: #8a7a70; }
+</style>
 ```
 - `layout: full`、`cover_image: {{UNIT_1}}`（表紙の絵）、`author`（作者の名前）を必ず入れる。タイトルと作者名は表紙の絵に描かれる（unit 1 の `title` / `author`）。本は表紙に文字を重ねない。
 - 絵は `<img src="{{UNIT_n}}" alt="">`（見開きは `{{UNIT_n_L}}` / `{{UNIT_n_R}}`、grid は `{{UNIT_n_1}}`〜`{{UNIT_n_4}}`）。`<div class="pb-page">…</div>` は**1行で書き、中に空行を入れない**。文章は `<p class="pb-text">` で絵に重ねる。文章内の改行は `<br>`。
 - 文章だけのカードは `<div class="pb-textpage"><p class="pb-body">…</p></div>`。
-- `<style>` ブロックは本に1つだけ、上の内容をそのまま入れる。
+- `<style>` ブロックは本に1つだけ、上の内容をそのまま、本の最後に `***` で区切って入れる（CSSだけの区切りはページとして表示されない）。既存の本の `<style>` は、頼まれない限り動かさない。
 - `picture_book:` は **1行のJSON**。中に `---` を入れない。キャラシートのURLは `{{SHEET}}` と書く（システムが差し込む）。
 - 描けなかった絵は、システムが注記に置き換える。
 
