@@ -127,6 +127,8 @@ export const DDC_CLASSES: DdcClass[] = [
             { code: '720', label: 'Architecture' },
             { code: '730', label: 'Sculpture' },
             { code: '740', label: 'Drawing & Decorative Arts' },
+            // The one code below a division: manga and picture books would be hard to find under 740
+            { code: '741.5', label: 'Graphic Books' },
             { code: '750', label: 'Painting' },
             { code: '760', label: 'Printmaking' },
             { code: '770', label: 'Photography' },

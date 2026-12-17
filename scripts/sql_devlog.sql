@@ -1,4 +1,4 @@
--- Devlog: what failed and what worked when the AI wrote code for a user.
+-- Devlog: what the AI got wrong or did not know in a user's chats, and what worked.
 -- All entries of a user go to that user's AI only. What everyone needs is moved into the program by hand, after a review.
 -- Server (service role) only: RLS is on with no policies.
 create table if not exists devlog (
@@ -7,6 +7,7 @@ create table if not exists devlog (
     feature text not null,
     problem text not null,
     cause text not null default '',
+    -- Empty = not solved yet
     solution text not null,
     -- How often this failure has come up. More than 1 = the note alone did not prevent it.
     times integer not null default 1,

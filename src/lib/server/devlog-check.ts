@@ -5,6 +5,7 @@ const TOOL_MARKUP = /<\/?(?:antml:)?(?:invoke|parameter|function_calls|feature|p
 const clean = (value: unknown, max: number) =>
 	String(value ?? '').replace(TOOL_MARKUP, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
+/** An empty solution = not solved yet. */
 export function normalizeDevlog(args: any): DevlogText | null {
 	const text = {
 		feature: clean(args?.feature, 60),
@@ -12,7 +13,7 @@ export function normalizeDevlog(args: any): DevlogText | null {
 		cause: clean(args?.cause, 300),
 		solution: clean(args?.solution, 500)
 	};
-	return text.feature && text.problem && text.solution ? text : null;
+	return text.feature && text.problem ? text : null;
 }
 
 // No "g" flag: these are used with test()

@@ -17,8 +17,9 @@ test('contact details, URLs, IDs and secrets are found, every time', () => {
 	}
 });
 
-test('an entry needs a problem and a solution', () => {
-	assert.equal(normalizeDevlog({ feature: 'Card', problem: 'x' }), null);
+test('an entry needs a problem; without a solution it is still open', () => {
+	assert.equal(normalizeDevlog({ feature: 'Card', solution: 'x' }), null);
+	assert.equal(normalizeDevlog({ feature: 'Card', problem: 'x' })?.solution, '');
 });
 
 test('pieces of the tool-call format are removed, HTML is kept', () => {
