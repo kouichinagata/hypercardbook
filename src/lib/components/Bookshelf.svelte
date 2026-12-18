@@ -254,7 +254,7 @@
                         class="top-shelf-hyperrobo-btn"
                         onclick={() => onPapeRoboClick?.()}
                     >
-                        🤖 PapeRobo
+                        🤖 HyperRobo
                     </button>
                 {/if}
                 <button

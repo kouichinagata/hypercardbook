@@ -1,13 +1,13 @@
 <svelte:head>
-    <title>Privacy Policy | HyperCardBook and PapeRobo</title>
-    <meta name="description" content="How Koichi Nagata handles information in the hosted HyperCardBook and PapeRobo services." />
+    <title>Privacy Policy | HyperCardBook and HyperRobo</title>
+    <meta name="description" content="How Koichi Nagata handles information in the hosted HyperCardBook and HyperRobo services." />
 </svelte:head>
 
 <main lang="en">
     <a href="/">← Back to HyperCardBook</a>
     <h1>Privacy Policy</h1>
     <p><strong>Last updated: December 17, 2026</strong></p>
-    <p>This Privacy Policy explains how Koichi Nagata (“we,” “us,” or “our”) handles information when you use the hosted HyperCardBook and PapeRobo services.</p>
+    <p>This Privacy Policy explains how Koichi Nagata (“we,” “us,” or “our”) handles information when you use the hosted HyperCardBook and HyperRobo services.</p>
     <p>HyperCardBook is an open-source project available to people around the world. This policy covers the services we operate. Independently hosted versions may have different operators and privacy practices.</p>
 
     <h2>Information We Process</h2>
@@ -28,7 +28,7 @@
     <p>The operator may read these notes to find common mistakes and improve HyperCardBook for everyone. Only general technical knowledge is added to the service. We do not create these notes while Google Drive is connected to the chat, or from signing documents or secret documents. The notes are deleted when your account is deleted.</p>
 
     <h2>Google Integration</h2>
-    <p>If you connect your Google account to PapeRobo, the current integration requests permission to:</p>
+    <p>If you connect your Google account to HyperRobo, the current integration requests permission to:</p>
     <ul>
         <li>Access and manage calendar events.</li>
         <li>Read and modify Gmail messages.</li>
@@ -40,7 +40,7 @@
     <p>Our use and transfer of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
 
     <h2>Slack and Notion Integrations</h2>
-    <p>Connecting Slack or Notion allows PapeRobo to retrieve information available to your connected account through the enabled tools. Your account permissions and the external service’s policies determine what information is accessible.</p>
+    <p>Connecting Slack or Notion allows HyperRobo to retrieve information available to your connected account through the enabled tools. Your account permissions and the external service’s policies determine what information is accessible.</p>
     <p>Retrieved information may be processed by OpenAI to respond to your requests. Enabled actions that send or change external-service content require approval through the application’s confirmation flow.</p>
 
     <h2>AI and Other Service Providers</h2>
@@ -53,12 +53,12 @@
     <p>The project’s open-source license governs its source code. It does not automatically make private account information, unpublished content, credentials, or connected-service data public.</p>
 
     <h2>Storage and Security</h2>
-    <p>We use access controls and other safeguards to protect stored information. PapeRobo encrypts stored external-service access and refresh tokens on the server.</p>
+    <p>We use access controls and other safeguards to protect stored information. HyperRobo encrypts stored external-service access and refresh tokens on the server.</p>
     <p>No system can guarantee absolute security.</p>
 
     <h2>Retention and Deletion</h2>
     <p>Saved account information and content may remain available until deleted through supported features or handled through a deletion request. Retention may also be necessary for service operation, security, or legal obligations.</p>
-    <p>Disconnecting an external service from PapeRobo deletes the stored connection credentials. It does not automatically delete previously saved content, revoke permissions at the external service, or remove information already processed by third-party providers.</p>
+    <p>Disconnecting an external service from HyperRobo deletes the stored connection credentials. It does not automatically delete previously saved content, revoke permissions at the external service, or remove information already processed by third-party providers.</p>
     <p>You can revoke access separately through your Google, Slack, or Notion account settings. Contact us to request deletion of account information or content that you cannot remove through the application. Backup and provider retention schedules may affect when deletion is completed.</p>
 
     <h2>Cookies and Browser Storage</h2>
@@ -68,7 +68,7 @@
     <p>Our service providers may process information in countries other than your country of residence.</p>
 
     <h2>Your Choices</h2>
-    <p>You can choose whether to connect external services, revoke their permissions, disconnect them from PapeRobo, and decide what content to submit or publish.</p>
+    <p>You can choose whether to connect external services, revoke their permissions, disconnect them from HyperRobo, and decide what content to submit or publish.</p>
     <p>Depending on your location, you may have rights concerning access, correction, deletion, restriction, or portability of your personal information. Contact us to make a request.</p>
 
     <h2>Changes to This Policy</h2>

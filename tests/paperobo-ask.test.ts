@@ -19,15 +19,15 @@ function miniApp({ hostname = 'www.hypercardbook.org', framed = true, ancestors 
     // Unref'd so a pending 180s timeout does not keep the test process alive
     const timer = (fn: () => void, ms: number) => setTimeout(fn, ms).unref();
     vm.runInNewContext(source, { window: w, setTimeout: timer, clearTimeout, Promise, Error, Object, String, Math, Date });
-    const reply = (data: any, origin = 'https://paperobo.hypercardbook.org', source: any = parent) => Promise.all([...listeners].map((fn) => fn({ data, origin, source })));
+    const reply = (data: any, origin = 'https://robo.hypercardbook.org', source: any = parent) => Promise.all([...listeners].map((fn) => fn({ data, origin, source })));
     return { w, posted, reply, listeners };
 }
 
-test('the prompt goes only to PapeRobo and the Markdown answer resolves', async () => {
+test('the prompt goes only to HyperRobo and the Markdown answer resolves', async () => {
     const app = miniApp();
     const initialListeners = [...app.listeners];
     const answer = app.w.paperobo.ask('# 依頼\nまとめて');
-    assert.deepEqual(app.posted.map((p) => p.origin), ['https://paperobo.hypercardbook.org']);
+    assert.deepEqual(app.posted.map((p) => p.origin), ['https://robo.hypercardbook.org', 'https://paperobo.hypercardbook.org']);
     const { id, type, prompt } = app.posted[0].message;
     assert.equal(type, 'paperobo:ask');
     assert.equal(prompt, '# 依頼\nまとめて');
@@ -44,25 +44,25 @@ test('ask can be called repeatedly', async () => {
     const app = miniApp();
     const first = app.w.paperobo.ask('a');
     const second = app.w.paperobo.ask('b');
-    assert.equal(app.posted.length, 2);
-    app.reply({ type: 'paperobo:ask:result', id: app.posted[1].message.id, markdown: 'B' });
+    assert.equal(app.posted.length, 4);
+    app.reply({ type: 'paperobo:ask:result', id: app.posted[2].message.id, markdown: 'B' });
     app.reply({ type: 'paperobo:ask:result', id: app.posted[0].message.id, markdown: 'A' });
     assert.equal(await first, 'A');
     assert.equal(await second, 'B');
 });
 
-test('a plan restriction from PapeRobo rejects ask with its code', async () => {
+test('a plan restriction from HyperRobo rejects ask with its code', async () => {
     const app = miniApp();
     const answer = app.w.paperobo.ask('a');
     app.reply({ type: 'paperobo:ask:result', id: app.posted[0].message.id, error: { code: 'PLAN_REQUIRED', message: 'Pro plan required' } });
     await assert.rejects(answer, { code: 'PLAN_REQUIRED', message: 'Pro plan required' });
 });
 
-test('say posts text only to PapeRobo and resolves on ok', async () => {
+test('say posts text only to HyperRobo and resolves on ok', async () => {
     const app = miniApp();
     const initialListeners = [...app.listeners];
     const done = app.w.paperobo.say('Hello');
-    assert.deepEqual(app.posted.map((p) => p.origin), ['https://paperobo.hypercardbook.org']);
+    assert.deepEqual(app.posted.map((p) => p.origin), ['https://robo.hypercardbook.org', 'https://paperobo.hypercardbook.org']);
     const { id, type, text } = app.posted[0].message;
     assert.equal(type, 'paperobo:say');
     assert.equal(text, 'Hello');
@@ -104,8 +104,8 @@ test('listen accepts the parent only and returns state and action results until 
     await app.reply(operation);
     assert.deepEqual(actions, [undefined, 'Run']);
     assert.deepEqual(app.posted.map(({ message, origin }) => [message.type, message.id, message.markdown, origin]), [
-        ['paperobo:hear:result', 'status', '**Stopped**', 'https://paperobo.hypercardbook.org'],
-        ['paperobo:hear:result', 'run', '**Running**', 'https://paperobo.hypercardbook.org']
+        ['paperobo:hear:result', 'status', '**Stopped**', 'https://robo.hypercardbook.org'],
+        ['paperobo:hear:result', 'run', '**Running**', 'https://robo.hypercardbook.org']
     ]);
 
     await app.reply({ ...operation, id: 'invalid', action: 'Run now' });
@@ -116,7 +116,7 @@ test('listen accepts the parent only and returns state and action results until 
     assert.deepEqual(actions, [undefined, 'Run']);
 });
 
-test('say rejects invalid text, outside PapeRobo and plan errors', async () => {
+test('say rejects invalid text, outside HyperRobo and plan errors', async () => {
     await assert.rejects(miniApp({ framed: false }).w.paperobo.say('a'), { code: 'NOT_IN_PAPEROBO' });
     const app = miniApp();
     for (const bad of ['', '  ', 'x'.repeat(8001), 42]) await assert.rejects(app.w.paperobo.say(bad), { code: 'INVALID_TEXT' });
@@ -126,7 +126,7 @@ test('say rejects invalid text, outside PapeRobo and plan errors', async () => {
     await assert.rejects(done, { code: 'PLAN_REQUIRED' });
 });
 
-test('outside PapeRobo, invalid prompts and PapeRobo errors reject with a code', async () => {
+test('outside HyperRobo, invalid prompts and HyperRobo errors reject with a code', async () => {
     await assert.rejects(miniApp({ framed: false }).w.paperobo.ask('a'), { code: 'NOT_IN_PAPEROBO' });
     await assert.rejects(miniApp({ ancestors: ['https://www.hypercardbook.org'] }).w.paperobo.ask('a'), { code: 'NOT_IN_PAPEROBO' });
     const app = miniApp();
@@ -136,14 +136,22 @@ test('outside PapeRobo, invalid prompts and PapeRobo errors reject with a code',
     await assert.rejects(answer, { code: 'RATE_LIMITED', message: 'slow down' });
 });
 
-test('a Card on the local HyperCardBook talks to the local PapeRobo only', () => {
+test('a Card on the local HyperCardBook talks to the local HyperRobo only', () => {
     const app = miniApp({ hostname: 'localhost', ancestors: ['http://127.0.0.1:5180'] });
     void app.w.paperobo.ask('a');
     assert.deepEqual(app.posted.map((p) => p.origin), ['http://127.0.0.1:5180', 'http://localhost:5180']);
 });
 
-test('a Card on the local markdown domain also talks to the local PapeRobo', () => {
+test('a Card on the local markdown domain also talks to the local HyperRobo', () => {
     const app = miniApp({ hostname: 'markdown.localhost', ancestors: ['http://127.0.0.1:5180'] });
     void app.w.paperobo.ask('a');
     assert.deepEqual(app.posted.map((p) => p.origin), ['http://127.0.0.1:5180', 'http://localhost:5180']);
+});
+
+test('a MiniApp still accepts replies from the legacy parent during migration', async () => {
+    const origin = 'https://paperobo.hypercardbook.org';
+    const app = miniApp({ ancestors: [origin] });
+    const answer = app.w.paperobo.ask('hello');
+    await app.reply({ type: 'paperobo:ask:result', id: app.posted[0].message.id, markdown: 'ok' }, origin);
+    assert.equal(await answer, 'ok');
 });

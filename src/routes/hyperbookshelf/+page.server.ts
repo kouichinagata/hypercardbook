@@ -6,7 +6,7 @@ import fs from 'fs';
 import path from 'path';
 
 const catalogs = new Map([
-    ['catalog:paperobo', { title: 'PapeRobo AI Characters', types: ['paperobo'] }],
+    ['catalog:paperobo', { title: 'HyperRobo AI Characters', types: ['paperobo'] }],
     ['catalog:miniapp', { title: 'MiniApps', types: ['miniapp'] }],
     ['catalog:book', { title: 'Books & Graphic Books', types: ['book', 'graphic'] }]
 ]);

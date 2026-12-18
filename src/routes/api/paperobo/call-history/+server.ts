@@ -313,7 +313,7 @@ async function rememberFromCall(supabase: any, ownerUserId: string, payload: Nor
 			supabase,
 			ownerUserId,
 			facts,
-			biographySourceLabel('PapeRobo通話')
+			biographySourceLabel('HyperRobo通話')
 		);
 		if (!saved.ok) {
 			console.error('Failed to save call memory to Biography:', saved.error);
@@ -402,7 +402,7 @@ function buildCallPage(payload: NormalizedPayload) {
 - 日時: ${escapeMarkdown(started)} - ${escapeMarkdown(ended)}
 - 時間: ${escapeMarkdown(duration)}
 - 相手: ${escapeMarkdown(payload.agent.name)}
-- 保存元: PapeRobo
+- 保存元: HyperRobo
 ${payload.call.endReason ? `- 終了理由: ${escapeMarkdown(payload.call.endReason)}` : ''}
 ${payload.user.isAnonymous ? '- 利用者: 未ログインユーザー' : ''}
 

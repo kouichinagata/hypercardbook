@@ -18,7 +18,7 @@
     var MAX_SAY = 8000;
     var TIMEOUT_MS = 180000;
     var SAY_TIMEOUT_MS = 30000;
-    var PRODUCTION = ['https://paperobo.hypercardbook.org'];
+    var PRODUCTION = ['https://robo.hypercardbook.org', 'https://paperobo.hypercardbook.org'];
     // A Card served by the local HyperCardBook talks to the local PapeRobo (npm run dev on port 5180).
     var LOCAL = ['http://127.0.0.1:5180', 'http://localhost:5180'];
     var local = /^((markdown\.)?localhost|127\.0\.0\.1)$/.test(w.location.hostname);
@@ -41,7 +41,7 @@
     function call(request, result, payload, timeoutMs, read) {
         var id = String(Date.now()) + '-' + Math.random().toString(36).slice(2);
         return new Promise(function (resolve, reject) {
-            var timer = setTimeout(function () { finish(); reject(failure('TIMEOUT', 'PapeRobo did not answer in time.')); }, timeoutMs);
+            var timer = setTimeout(function () { finish(); reject(failure('TIMEOUT', 'HyperRobo did not answer in time.')); }, timeoutMs);
             function finish() { clearTimeout(timer); w.removeEventListener('message', receive); }
             function receive(event) {
                 var data = event.data;
@@ -50,7 +50,7 @@
                 finish();
                 var value = data.error ? undefined : read(data);
                 if (value) resolve(value.value);
-                else reject(failure(data.error && data.error.code || 'REQUEST_FAILED', data.error && data.error.message || 'PapeRobo could not complete the request.'));
+                else reject(failure(data.error && data.error.code || 'REQUEST_FAILED', data.error && data.error.message || 'HyperRobo could not complete the request.'));
             }
             w.addEventListener('message', receive);
             // targetOrigin keeps the message from reaching any parent other than PapeRobo.
@@ -64,7 +64,7 @@
         if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > MAX_PROMPT)
             return Promise.reject(failure('INVALID_PROMPT', 'paperobo.ask(prompt) needs a non-empty string of up to ' + MAX_PROMPT + ' characters.'));
         if (!framedByPapeRobo())
-            return Promise.reject(failure('NOT_IN_PAPEROBO', 'paperobo.ask is available only when this MiniApp is opened from PapeRobo.'));
+            return Promise.reject(failure('NOT_IN_PAPEROBO', 'paperobo.ask is available only when this MiniApp is opened from HyperRobo.'));
         return call(ASK_REQUEST, ASK_RESULT, { prompt: prompt }, TIMEOUT_MS, function (data) {
             return typeof data.markdown === 'string' ? { value: data.markdown } : null;
         });
@@ -74,7 +74,7 @@
         if (typeof text !== 'string' || !text.trim() || text.length > MAX_SAY)
             return Promise.reject(failure('INVALID_TEXT', 'paperobo.say(text) needs a non-empty string of up to ' + MAX_SAY + ' characters.'));
         if (!framedByPapeRobo())
-            return Promise.reject(failure('NOT_IN_PAPEROBO', 'paperobo.say is available only when this MiniApp is opened from PapeRobo.'));
+            return Promise.reject(failure('NOT_IN_PAPEROBO', 'paperobo.say is available only when this MiniApp is opened from HyperRobo.'));
         var reply = options?.reply === true;
         var payload = reply ? { text: text, reply: true } : { text: text };
         return call(SAY_REQUEST, SAY_RESULT, payload, reply ? 270000 : SAY_TIMEOUT_MS, function (data) {

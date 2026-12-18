@@ -489,7 +489,7 @@
     let logoLongPressed = false;
 
     function buildPapeRoboUrl() {
-        let targetUrl = 'https://paperobo.hypercardbook.org/ai';
+        let targetUrl = 'https://robo.hypercardbook.org/ai';
         if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
             targetUrl = 'http://localhost:5180/ai';
         }
@@ -761,7 +761,7 @@
         { id: 'book', label: 'Books' },
         { id: 'graphic', label: 'Graphic Books' },
         { id: 'hyperrobo', label: 'HyperRobo' },
-        { id: 'paperobo', label: 'PapeRobo' },
+        { id: 'paperobo', label: 'HyperRobo (AI)' },
         { id: 'hypertv', label: 'Scenario Books' },
         { id: 'card', label: 'Card' },
         { id: 'miniapp', label: 'MiniApp' }
@@ -944,7 +944,7 @@
         if (isSavingHyperRobo) return;
 
         if (selectedHyperRoboBooks.length !== 2) {
-            alert('Please select one PapeRobo character and one HyperBook/Card.');
+            alert('Please select one HyperRobo character and one HyperBook/Card.');
             return;
         }
 
@@ -952,7 +952,7 @@
         const hyperBook = selectedHyperRoboBooks.find(b => b.playMode !== 'paperobo');
 
         if (!papeBook || !hyperBook) {
-            alert('Selection must include one PapeRobo character and one HyperBook/Card.');
+            alert('Selection must include one HyperRobo character and one HyperBook/Card.');
             return;
         }
 
@@ -977,7 +977,7 @@ hide_hyperbook: ${hideHyperbook}
 ---
 
 # ${titleText}
-PapeRobo: ${papeBook.title}
+HyperRobo: ${papeBook.title}
 HyperBook: ${hyperBook.title}
 `;
 
@@ -1195,7 +1195,7 @@ HyperBook: ${hyperBook.title}
         try {
             if (documentSelection) {
                 if (!documentSelectionKind || !window.opener || window.opener.closed) {
-                    alert('Please reopen the selection screen from the original PapeRobo chat.');
+                    alert('Please reopen the selection screen from the original HyperRobo chat.');
                     return;
                 }
                 window.opener.postMessage({ type: DOCUMENT_SELECTION_RESULT, requestId: documentSelection.requestId, kind: documentSelectionKind, refs: selectedMiniApps.map((b) => b.id) }, documentSelection.origin);
@@ -1216,7 +1216,7 @@ HyperBook: ${hyperBook.title}
             }
             miniAppSavedNotice = true;
             cancelMiniAppSelection();
-            window.close(); // works when PapeRobo opened this tab; otherwise the notice stays
+            window.close(); // works when HyperRobo opened this tab; otherwise the notice stays
         } catch (err) {
             console.error('Save MiniApps error:', err);
             alert('An error occurred while saving.');
@@ -1995,7 +1995,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
     }
 
     function launchPapeRoboSync() {
-        let targetUrl = 'https://paperobo.hypercardbook.org/ai';
+        let targetUrl = 'https://robo.hypercardbook.org/ai';
         if (typeof window !== 'undefined') {
             if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
                 targetUrl = 'http://localhost:5180/ai';
@@ -2319,7 +2319,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
     let isPromptCallOpen = $state(false);
 
     async function getFreeCallUrl() {
-        const base = 'https://paperobo.hypercardbook.org';
+        const base = 'https://robo.hypercardbook.org';
         let url = `${base}/?public=hVSMUWrz69&iframe=1`;
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
@@ -2422,7 +2422,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         <button
             type="button"
             class="header-logo-btn"
-            title="Open PapeRobo (long-press for a new tab)"
+            title="Open HyperRobo (long-press for a new tab)"
             onclick={handleLogoClick}
             onpointerdown={startLogoPress}
             onpointerup={endLogoPress}
@@ -2439,7 +2439,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         {#if logoMenuOpen}
             <button type="button" class="header-logo-backdrop" aria-label="Close" onclick={() => (logoMenuOpen = false)}></button>
             <div class="header-logo-menu" role="menu">
-                <button type="button" role="menuitem" onclick={openPapeRoboInNewTab}>Open PapeRobo in a new tab</button>
+                <button type="button" role="menuitem" onclick={openPapeRoboInNewTab}>Open HyperRobo in a new tab</button>
             </div>
         {/if}
     </div>
@@ -2620,7 +2620,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                         type="button"
                         class="split-view-trigger-btn"
                         onclick={() => isPromptCallOpen = true}
-                        title="Open Split View with PapeRobo"
+                        title="Open Split View with HyperRobo"
                     >
                         📱
                     </button>
@@ -2958,7 +2958,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
             </div>
             <div class="stack-popup-body">
                 {#if documentSelection}
-                    <p class="select-hint">Select items from the shelf, then press Save to attach them to the PapeRobo chat.</p>
+                    <p class="select-hint">Select items from the shelf, then press Save to attach them to the HyperRobo chat.</p>
                     {#if documentSelection.category === 'content'}
                         <label class="listbox-label" for="document-content-kind">HyperContent</label>
                         <select id="document-content-kind" value={documentSelectionKind || ''} onchange={(event) => changeDocumentKind(event.currentTarget.value as SelectionKind)} disabled={isSavingMiniApp}>
@@ -2967,7 +2967,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                         </select>
                     {/if}
                 {:else}
-                    <p class="select-hint">Select MiniApps to use in PapeRobo chats.</p>
+                    <p class="select-hint">Select MiniApps to use in HyperRobo chats.</p>
                     <p class="select-hint">⚠ MiniApps made by others run scripts. Choose only ones you trust.</p>
                 {/if}
                 <div class="stack-listbox-container">
@@ -3004,7 +3004,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
     {#if miniAppSavedNotice}
         <div class="stack-popup-panel">
             <div class="stack-popup-body">
-                <p class="select-hint">Saved. Return to PapeRobo.</p>
+                <p class="select-hint">Saved. Return to HyperRobo.</p>
             </div>
             <div class="stack-popup-footer">
                 <button class="btn-popup btn-popup-primary" onclick={() => miniAppSavedNotice = false}>OK</button>
@@ -3031,7 +3031,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                 </div>
             </div>
             <div class="stack-popup-body">
-                <p class="select-hint">Select one PapeRobo character and one HyperBook/Card from the shelf.</p>
+                <p class="select-hint">Select one HyperRobo character and one HyperBook/Card from the shelf.</p>
                 
                 <div class="form-group-stack">
                     <label for="hyperrobo-title">HyperRobo Name</label>
@@ -3079,7 +3079,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                 {#each selectedHyperRoboBooks as item}
                                     <div class="listbox-item">
                                         <span class="item-title" title={item.title}>{item.title}</span>
-                                        <span class="item-badge">{item.playMode === 'paperobo' ? 'PapeRobo' : 'Book'}</span>
+                                        <span class="item-badge">{item.playMode === 'paperobo' ? 'HyperRobo' : 'Book'}</span>
                                     </div>
                                 {/each}
                             </div>
@@ -3730,7 +3730,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                         style="width: auto; padding: 0 16px; background: #a78bfa; border-color: #a78bfa; color: white;"
                                         onclick={saveGeminiKey}
                                     >
-                                        Save with PapeRobo
+                                        Save with HyperRobo
                                     </button>
                                 </div>
                                 <p style="margin: 8px 0 0 0; font-size: 12px; color: #9ca3af; line-height: 1.4;">
@@ -3738,14 +3738,14 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                 </p>
                                 {#if geminiSaveSuccess}
                                     <p style="margin: 8px 0 0 0; font-size: 12px; color: #22c55e;">
-                                        ✓ Saved locally! Please synchronize with PapeRobo.
+                                        ✓ Saved locally! Please synchronize with HyperRobo.
                                     </p>
                                 {/if}
                             </div>
 
                             <!-- Claude API Key Section -->
                             <div class="form-group" style="border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 20px; margin-bottom: 20px;">
-                                <label for="setting-claude-key">Anthropic Claude API Key (HyperCardBook AI / PapeRobo)</label>
+                                <label for="setting-claude-key">Anthropic Claude API Key (HyperCardBook AI / HyperRobo)</label>
                                 <div style="display: flex; gap: 8px; margin-top: 8px;">
                                     <input
                                         type="password"
@@ -3763,7 +3763,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                         onclick={saveClaudeKey}
                                         disabled={!userClaudeApiKey.trim()}
                                     >
-                                        Save with PapeRobo
+                                        Save with HyperRobo
                                     </button>
                                 </div>
                                 <p style="margin: 8px 0 0 0; font-size: 12px; color: #9ca3af; line-height: 1.4;">
@@ -3771,14 +3771,14 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                 </p>
                                 {#if claudeSaveSuccess}
                                     <p style="margin: 8px 0 0 0; font-size: 12px; color: #22c55e;">
-                                        ✓ Saved locally! Please synchronize with PapeRobo.
+                                        ✓ Saved locally! Please synchronize with HyperRobo.
                                     </p>
                                 {/if}
                             </div>
 
                             <!-- OpenAI API Key Section -->
                             <div class="form-group">
-                                <label for="setting-openai-key">OpenAI API Key (for PapeRobo)</label>
+                                <label for="setting-openai-key">OpenAI API Key (for HyperRobo)</label>
                                 <div style="display: flex; gap: 8px; margin-top: 8px;">
                                     <input 
                                         type="password" 
@@ -3793,7 +3793,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                         style="width: auto; padding: 0 16px; background: #a78bfa; border-color: #a78bfa; color: white;"
                                         onclick={saveOpenAiKey}
                                     >
-                                        Save with PapeRobo
+                                        Save with HyperRobo
                                     </button>
                                 </div>
                                 <p style="margin: 8px 0 0 0; font-size: 12px; color: #9ca3af; line-height: 1.4;">
@@ -3801,7 +3801,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                 </p>
                                 {#if openaiSaveSuccess}
                                     <p style="margin: 8px 0 0 0; font-size: 12px; color: #22c55e;">
-                                        ✓ Saved locally! Please synchronize with PapeRobo.
+                                        ✓ Saved locally! Please synchronize with HyperRobo.
                                     </p>
                                 {/if}
                             </div>
@@ -3809,7 +3809,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                             <!-- PapeRobo Sync (all saved keys: OpenAI / Gemini / Claude) -->
                             <div style="margin-top: 20px; padding: 16px; background: rgba(167, 139, 250, 0.1); border: 1px solid rgba(167, 139, 250, 0.2); border-radius: 6px;">
                                 <p style="margin: 0 0 12px 0; font-size: 13px; color: #e9d5ff; line-height: 1.4;">
-                                    To sync all saved API keys (OpenAI, Gemini, Claude) with PapeRobo, click the button below to launch PapeRobo and store them securely.
+                                    To sync all saved API keys (OpenAI, Gemini, Claude) with HyperRobo, click the button below to launch HyperRobo and store them securely.
                                 </p>
                                 <button
                                     type="button"
@@ -3817,7 +3817,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                     style="width: auto; padding: 8px 16px; background: #7c3aed; border-color: #7c3aed; color: white;"
                                     onclick={launchPapeRoboSync}
                                 >
-                                    Launch PapeRobo to Sync
+                                    Launch HyperRobo to Sync
                                 </button>
                             </div>
                         </div>
@@ -3841,10 +3841,10 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                     <div class="card-header free-header">Free</div>
                                     <div class="card-price">$0</div>
                                     <ul class="card-features">
-                                        <li>All free features of HyperCardBook and PapeRobo</li>
+                                        <li>All free features of HyperCardBook and HyperRobo</li>
                                         <li>Images up to 20MB</li>
-                                        <li>PapeRobo limit: up to 3 minutes</li>
-                                        <li>PapeRobo group chat: 2 AIs, up to 3 people</li>
+                                        <li>HyperRobo limit: up to 3 minutes</li>
+                                        <li>HyperRobo group chat: 2 AIs, up to 3 people</li>
                                     </ul>
                                     <div class="card-action">
                                         {#if currentPlan === 'free' || (!currentPlan && 'free')}
@@ -3869,8 +3869,8 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                         <li>Everything in Free, plus:</li>
                                         <li>GitHub support</li>
                                         <li>Images up to 200MB</li>
-                                        <li>PapeRobo limit: up to 12 minutes</li>
-                                        <li>PapeRobo group chat: 4 AIs, up to 5 people</li>
+                                        <li>HyperRobo limit: up to 12 minutes</li>
+                                        <li>HyperRobo group chat: 4 AIs, up to 5 people</li>
                                     </ul>
                                     <div class="card-action">
                                         {#if currentPlan === 'standard'}
@@ -3928,8 +3928,8 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                         <li>Everything in Standard, plus:</li>
                                         <li>Plugin, Skills support</li>
                                         <li>Images up to 1GB</li>
-                                        <li>PapeRobo limit: up to 30 minutes</li>
-                                        <li>PapeRobo group chat: 9 AIs, up to 10 people</li>
+                                        <li>HyperRobo limit: up to 30 minutes</li>
+                                        <li>HyperRobo group chat: 9 AIs, up to 10 people</li>
                                     </ul>
                                     <div class="card-action">
                                         {#if currentPlan === 'pro'}
@@ -3988,8 +3988,8 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                         <li>Custom storage support</li>
                                         <li>Custom server support</li>
                                         <li>User permission management</li>
-                                        <li>PapeRobo limit: up to 60 minutes</li>
-                                        <li>PapeRobo group chat: unlimited people</li>
+                                        <li>HyperRobo limit: up to 60 minutes</li>
+                                        <li>HyperRobo group chat: unlimited people</li>
                                     </ul>
                                     <div class="card-action">
                                         {#if currentPlan === 'enterprise'}
@@ -4137,7 +4137,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                     {#await getLeftPaneUrl() then src}
                         <iframe 
                             {src} 
-                            title="PapeRobo" 
+                            title="HyperRobo"
                             class="split-iframe"
                             allow="microphone; camera; autoplay"
                             allowtransparency={true}
@@ -6615,7 +6615,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         display: flex;
         justify-content: center; /* Center horizontally */
         align-items: flex-start; /* Align to top vertically */
-        background-color: #4a4e4c !important; /* Same background color as PapeRobo */
+        background-color: #4a4e4c !important; /* Same background color as HyperRobo */
     }
     .left-pane.full-width .split-iframe {
         width: 390px !important; /* 横幅はスマホサイズに制限 */

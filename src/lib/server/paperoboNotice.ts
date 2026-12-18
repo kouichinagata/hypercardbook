@@ -1,7 +1,7 @@
 import { env } from '$env/dynamic/private';
 import { WWW_ORIGIN } from '../content-origin.ts';
 
-const PAPEROBO_ORIGIN = 'https://paperobo.hypercardbook.org';
+const PAPEROBO_ORIGIN = 'https://robo.hypercardbook.org';
 
 /**
  * Tell the document owner, through Amy in PapeRobo, that someone signed their MarkdownAI Verify document.
@@ -19,7 +19,7 @@ export async function notifyOwnerSigned(input: { ownerId: string; bookId: string
             body: JSON.stringify({ userId: input.ownerId, noticeId: `verify-signed-${input.signatureId}`, content }),
             signal: AbortSignal.timeout(5000)
         });
-        if (!res.ok) console.error('[notice] PapeRobo refused the signed notice:', res.status);
+        if (!res.ok) console.error('[notice] HyperRobo refused the signed notice:', res.status);
     } catch (err) {
         console.error('[notice] could not send the signed notice:', err);
     }

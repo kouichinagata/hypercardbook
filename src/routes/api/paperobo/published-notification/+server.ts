@@ -55,7 +55,7 @@ launch_url: ${launchUrl || ''}
 ${description ? `description: "${description.replace(/\n/g, ' ').replace(/"/g, '\\"')}"` : ''}
 ---
 # ${title}
-This character is integrated from PapeRobo.
+This character is integrated from HyperRobo.
 `;
 
             const bookData = {
