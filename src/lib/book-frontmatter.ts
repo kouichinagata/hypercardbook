@@ -1,4 +1,4 @@
-import { isCardLike } from './play-mode.ts';
+import { isCardLike, normalizePlayMode } from './play-mode.ts';
 // books テーブルの列（title / slug など）に写す YAML フロントマターの項目を読む。
 // /api/save・部分置換編集（card-edit.ts）・画面（AI の返信の反映）で同じ読み方をするために共通化している。
 export interface BookFrontmatter {
@@ -52,7 +52,7 @@ export function parseBookFrontmatter(markdown: string): BookFrontmatter {
                 if (k === 'author') fm.author = v;
                 if (k === 'cover_image') fm.coverImage = v;
                 if (k === 'theme_color') fm.themeColor = v;
-                if (k === 'play_mode') { fm.playMode = v; hasPlayMode = true; }
+                if (k === 'play_mode') { fm.playMode = normalizePlayMode(v); hasPlayMode = true; }
                 if (k === 'is_public') fm.isPublic = v === 'true';
                 if (k === 'link_access') fm.linkAccess = v === 'true';
                 if (k === 'published_at') fm.publishedAt = v;

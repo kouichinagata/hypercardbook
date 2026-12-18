@@ -29,13 +29,13 @@
         moreDisabled = false,
         onMoreClick = null,
         isPublicShelf = false,
-        showHyperRoboBtn = false,
+        showRoboBookBtn = false,
         showHyperCardTvBtn = false,
         onPapeRoboClick = null,
-        isHyperRoboSelection = false,
-        selectedHyperRoboBookIds = [],
-        onToggleHyperRoboSelectionMode = null,
-        onHyperRoboClick = null
+        isRoboBookSelection = false,
+        selectedRoboBookIds = [],
+        onToggleRoboBookSelectionMode = null,
+        onRoboBookClick = null
     } = $props();
 
     let displayBooks = $derived([
@@ -133,16 +133,16 @@
             onToggleSelection?.(book);
             return;
         }
-        if (isHyperRoboSelection) {
-            if (!book.isStack && book.playMode !== 'hyperrobo') {
+        if (isRoboBookSelection) {
+            if (!book.isStack && book.playMode !== 'robobook') {
                 onToggleSelection?.(book);
             }
             return;
         }
         if (book.isStack) {
             onStackClick?.(book);
-        } else if (book.playMode === 'hyperrobo') {
-            onHyperRoboClick?.(book);
+        } else if (book.playMode === 'robobook') {
+            onRoboBookClick?.(book);
         } else if (book.playMode === 'paperobo' && book.launchUrl) {
             const session = page.data.session;
             if (session) {
@@ -245,7 +245,7 @@
 
 
 <div class="shelf-container" id="shelfContainer" class:cover-only={Boolean(coverOnly)}>
-    {#if showHyperRoboBtn || showStackBtn || showHyperCardTvBtn}
+    {#if showRoboBookBtn || showStackBtn || showHyperCardTvBtn}
         <div class="top-shelf-actions">
             {#if showHyperCardTvBtn}
                 {#if onPapeRoboClick}
@@ -266,14 +266,14 @@
                 </button>
             {/if}
 
-            {#if showHyperRoboBtn}
+            {#if showRoboBookBtn}
                 <button 
                     type="button" 
-                    class="top-shelf-hyperrobo-btn" 
-                    onclick={() => onToggleHyperRoboSelectionMode?.()}
+                    class="top-shelf-robobook-btn" 
+                    onclick={() => onToggleRoboBookSelectionMode?.()}
                     disabled={!currentUserId || currentUserId === 'global'}
                 >
-                    {isHyperRoboSelection ? 'Cancel' : '🤖 HyperRobo'}
+                    {isRoboBookSelection ? 'Cancel' : '🤖 RoboBook'}
                 </button>
             {/if}
 
@@ -316,11 +316,11 @@
                                 </div>
                             </div>
                         {:else}
-                            {#if showActions && !isStackSelection && !isHyperRoboSelection}
+                            {#if showActions && !isStackSelection && !isRoboBookSelection}
                                 <div class="book-action-bar">
                                     {#if book.isSample || book.isPublic || (currentUserId && book.userId === currentUserId) || book.isStack}
                                         <button 
-                                            class={(book.playMode === 'paperobo' || book.playMode === 'hyperrobo' || (book.isStack && isPublicShelf)) ? 'paperobo-action-btn prompt-btn' : 'action-btn prompt-btn'} 
+                                            class={(book.playMode === 'paperobo' || book.playMode === 'robobook' || (book.isStack && isPublicShelf)) ? 'paperobo-action-btn prompt-btn' : 'action-btn prompt-btn'} 
                                             class:selected={selectedBookId === book.id}
                                             onclick={() => {
                                                 if (book.isStack) {
@@ -329,14 +329,14 @@
                                                     onPromptSelect?.(book);
                                                 }
                                             }}
-                                            disabled={(!currentUserId && !book.isStack) || (book.isStack && isPublicShelf) || book.playMode === 'paperobo' || book.playMode === 'hyperrobo'}
+                                            disabled={(!currentUserId && !book.isStack) || (book.isStack && isPublicShelf) || book.playMode === 'paperobo' || book.playMode === 'robobook'}
                                         >
                                             {book.isStack ? 'Duplicate' : 'Prompt'}
                                         </button>
                                     {/if}
                                     {#if !book.isSample && currentUserId && book.userId === currentUserId && !isPublicShelf}
                                         <button 
-                                            class={(book.playMode === 'paperobo' || book.playMode === 'hyperrobo') ? 'paperobo-action-btn edit-btn icon-btn' : 'action-btn edit-btn icon-btn'} 
+                                            class={(book.playMode === 'paperobo' || book.playMode === 'robobook') ? 'paperobo-action-btn edit-btn icon-btn' : 'action-btn edit-btn icon-btn'} 
                                             onclick={() => onEditBook?.(book)}
                                             title={book.isStack ? 'Edit Stack' : 'Edit'}
                                             disabled={book.playMode === 'paperobo'}
@@ -344,7 +344,7 @@
                                             ✍️
                                         </button>
                                         <button 
-                                            class={(book.playMode === 'paperobo' || book.playMode === 'hyperrobo') ? 'paperobo-action-btn delete-btn icon-btn' : 'action-btn delete-btn icon-btn'} 
+                                            class={(book.playMode === 'paperobo' || book.playMode === 'robobook') ? 'paperobo-action-btn delete-btn icon-btn' : 'action-btn delete-btn icon-btn'} 
                                             onclick={() => onDeleteBook?.(book)}
                                             title="Delete"
                                             disabled={book.playMode === 'paperobo'}
@@ -354,10 +354,10 @@
                                     {/if}
                                     {#if !book.isSample && currentUserId && book.userId === currentUserId && !isPublicShelf}
                                         <button 
-                                            class={(book.playMode === 'paperobo' || book.playMode === 'hyperrobo') ? 'paperobo-action-btn download-btn icon-btn' : 'action-btn download-btn icon-btn'} 
+                                            class={(book.playMode === 'paperobo' || book.playMode === 'robobook') ? 'paperobo-action-btn download-btn icon-btn' : 'action-btn download-btn icon-btn'} 
                                             onclick={() => onDownloadBook?.(book)}
                                             title="Download"
-                                            disabled={book.playMode === 'paperobo' || book.playMode === 'hyperrobo'}
+                                            disabled={book.playMode === 'paperobo' || book.playMode === 'robobook'}
                                         >
                                             💾
                                         </button>
@@ -370,8 +370,8 @@
                                 class:is-card={book.isCard}
                                 class:is-stack={book.isStack}
                                 class:is-phone={book.playMode === 'paperobo'}
-                                class:selected-in-selection={(isStackSelection && selectedStackBookIds.includes(book.id)) || (isHyperRoboSelection && selectedHyperRoboBookIds.includes(book.id))}
-                                class:unselectable-in-selection={isHyperRoboSelection && (book.isStack || book.playMode === 'hyperrobo')}
+                                class:selected-in-selection={(isStackSelection && selectedStackBookIds.includes(book.id)) || (isRoboBookSelection && selectedRoboBookIds.includes(book.id))}
+                                class:unselectable-in-selection={isRoboBookSelection && (book.isStack || book.playMode === 'robobook')}
                                 onclick={() => handleItemClick(book)}
                                 oncontextmenu={(e) => { if (coverOnly) e.preventDefault(); else handleContextMenu(e, book); }}
                                 onkeydown={(e) => {
@@ -420,9 +420,9 @@
                                             </div>
                                         </div>
                                     </div>
-                                {:else if book.playMode === 'hyperrobo' && book.hideHyperbook}
+                                {:else if book.playMode === 'robobook' && book.hideHyperbook}
                                     {@const pairedBook = books.find(b => b.id === book.hyperbookId || b.slug === book.hyperbookId)}
-                                    <!-- 逆版のHyperRoboカバー（PapeRoboと同一、一切省略しない） -->
+                                    <!-- 逆版のRoboBookカバー（HyperRoboキャラクターと同一、一切省略しない） -->
                                     <div class="book-cover paperobo-phone-cover">
                                         <div class="phone-bezel">
                                             <!-- スマホステータスバー -->
@@ -470,19 +470,19 @@
                                             </div>
                                         </div>
                                     </div>
-                                {:else if book.playMode === 'hyperrobo'}
-                                    <div class="book-cover hyperrobo-cover" style="background: linear-gradient(135deg, #ca6f1e 0%, #873a00 100%);">
+                                {:else if book.playMode === 'robobook'}
+                                    <div class="book-cover robobook-cover" style="background: linear-gradient(135deg, #ca6f1e 0%, #873a00 100%);">
                                         {#if book.coverImage}
-                                            <div class="hyperrobo-phone-wrapper">
+                                            <div class="robobook-phone-wrapper">
                                                 <img 
                                                     src={normalizePath(book.coverImage)} 
                                                     alt={book.title} 
-                                                    class="hyperrobo-phone-img" 
+                                                    class="robobook-phone-img" 
                                                     onerror={(e) => (e.currentTarget as HTMLImageElement).style.display = 'none'}
                                                 />
                                             </div>
                                         {:else}
-                                            <div class="hyperrobo-phone-icon hyperrobo-phone-icon-fallback" aria-hidden="true">📱</div>
+                                            <div class="robobook-phone-icon robobook-phone-icon-fallback" aria-hidden="true">📱</div>
                                         {/if}
                                         <div class="book-cover-title">{book.title}</div>
                                         {#if book.author}
@@ -490,7 +490,7 @@
                                                 {book.author}
                                             </div>
                                         {/if}
-                                        {#if (isStackSelection && selectedStackBookIds.includes(book.id)) || (isHyperRoboSelection && selectedHyperRoboBookIds.includes(book.id))}
+                                        {#if (isStackSelection && selectedStackBookIds.includes(book.id)) || (isRoboBookSelection && selectedRoboBookIds.includes(book.id))}
                                             <div class="stack-select-check-overlay">
                                                 <div class="check-circle">✓</div>
                                             </div>
@@ -539,7 +539,7 @@
                                                 </svg>
                                             </div>
                                         </div>
-                                        {#if (isStackSelection && selectedStackBookIds.includes(book.id)) || (isHyperRoboSelection && selectedHyperRoboBookIds.includes(book.id))}
+                                        {#if (isStackSelection && selectedStackBookIds.includes(book.id)) || (isRoboBookSelection && selectedRoboBookIds.includes(book.id))}
                                             <div class="stack-select-check-overlay">
                                                 <div class="check-circle">✓</div>
                                             </div>
@@ -564,7 +564,7 @@
                                         {#if book.subTitle}
                                             <div class="card-cover-subtitle">{book.subTitle}</div>
                                         {/if}
-                                        {#if (isStackSelection && selectedStackBookIds.includes(book.id)) || (isHyperRoboSelection && selectedHyperRoboBookIds.includes(book.id))}
+                                        {#if (isStackSelection && selectedStackBookIds.includes(book.id)) || (isRoboBookSelection && selectedRoboBookIds.includes(book.id))}
                                             <div class="stack-select-check-overlay">
                                                 <div class="check-circle">✓</div>
                                             </div>
@@ -591,7 +591,7 @@
                                         {#if book.subTitle}
                                             <div class="card-cover-subtitle">{book.subTitle}</div>
                                         {/if}
-                                        {#if (isStackSelection && selectedStackBookIds.includes(book.id)) || (isHyperRoboSelection && selectedHyperRoboBookIds.includes(book.id))}
+                                        {#if (isStackSelection && selectedStackBookIds.includes(book.id)) || (isRoboBookSelection && selectedRoboBookIds.includes(book.id))}
                                             <div class="stack-select-check-overlay">
                                                 <div class="check-circle">✓</div>
                                             </div>
@@ -601,7 +601,7 @@
                                     <div class="book-cover" data-theme-color="white">
                                         <div class="book-cover-title">{book.title}</div>
                                         <div class="stack-indicator">🗒️ Stack</div>
-                                        {#if (isStackSelection && selectedStackBookIds.includes(book.id)) || (isHyperRoboSelection && selectedHyperRoboBookIds.includes(book.id))}
+                                        {#if (isStackSelection && selectedStackBookIds.includes(book.id)) || (isRoboBookSelection && selectedRoboBookIds.includes(book.id))}
                                             <div class="stack-select-check-overlay">
                                                 <div class="check-circle">✓</div>
                                             </div>
@@ -633,7 +633,7 @@
                                                 </div>
                                             {/if}
                                         {/if}
-                                        {#if (isStackSelection && selectedStackBookIds.includes(book.id)) || (isHyperRoboSelection && selectedHyperRoboBookIds.includes(book.id))}
+                                        {#if (isStackSelection && selectedStackBookIds.includes(book.id)) || (isRoboBookSelection && selectedRoboBookIds.includes(book.id))}
                                             <div class="stack-select-check-overlay">
                                                 <div class="check-circle">✓</div>
                                             </div>
@@ -1698,8 +1698,9 @@
         background: rgba(0, 0, 0, 0.08);
     }
 
-    /* --- HyperRobo ボタン & カバー スタイル --- */
-    .top-shelf-hyperrobo-btn {
+    /* --- HyperRobo / RoboBook ボタン & RoboBook カバー スタイル --- */
+    .top-shelf-hyperrobo-btn,
+    .top-shelf-robobook-btn {
         background: rgba(255, 255, 255, 0.08);
         border: 1px solid var(--text-color, #f5ebe0);
         color: var(--text-color, #f5ebe0);
@@ -1716,24 +1717,27 @@
         backdrop-filter: blur(10px);
         font-family: system-ui, sans-serif;
     }
-    .top-shelf-hyperrobo-btn:hover {
+    .top-shelf-hyperrobo-btn:hover,
+    .top-shelf-robobook-btn:hover {
         background: rgba(255, 255, 255, 0.18);
         transform: scale(1.05);
     }
-    :global([data-theme="light"]) .top-shelf-hyperrobo-btn {
+    :global([data-theme="light"]) .top-shelf-hyperrobo-btn,
+    :global([data-theme="light"]) .top-shelf-robobook-btn {
         background: rgba(61, 37, 22, 0.06);
         border-color: var(--text-color, #3d2516);
         color: var(--text-color, #3d2516);
     }
-    :global([data-theme="light"]) .top-shelf-hyperrobo-btn:hover {
+    :global([data-theme="light"]) .top-shelf-hyperrobo-btn:hover,
+    :global([data-theme="light"]) .top-shelf-robobook-btn:hover {
         background: rgba(61, 37, 22, 0.12);
     }
 
-    .book-cover.hyperrobo-cover {
+    .book-cover.robobook-cover {
         position: relative;
     }
 
-    .hyperrobo-phone-wrapper {
+    .robobook-phone-wrapper {
         position: absolute;
         top: 0;
         left: 0;
@@ -1749,14 +1753,14 @@
         pointer-events: none;
     }
 
-    .hyperrobo-phone-img {
+    .robobook-phone-img {
         height: 100%;
         width: auto;
         max-width: none;
         display: block;
     }
 
-    .hyperrobo-phone-icon {
+    .robobook-phone-icon {
         position: absolute;
         top: 0;
         left: 0;
@@ -1769,14 +1773,14 @@
         pointer-events: none;
     }
 
-    .hyperrobo-phone-icon-fallback {
+    .robobook-phone-icon-fallback {
         display: grid;
         place-items: center;
         font-size: 34px;
         line-height: 1;
     }
 
-    /* --- 逆版HyperRoboカバー内の縮小本スタイル --- */
+    /* --- 逆版RoboBookカバー内の縮小本スタイル --- */
     .mini-book-overlay {
         position: absolute;
         top: 4px;

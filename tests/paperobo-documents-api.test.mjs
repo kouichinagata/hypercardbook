@@ -12,7 +12,7 @@ async function harness(t) {
     const dir=await fs.mkdtemp(path.join(os.tmpdir(),'hcb-document-test-'));
     await fs.symlink(path.join(root,'node_modules'),path.join(dir,'node_modules'));
     const key='hcb-document-test-'+crypto.randomUUID();
-    const rows=[['card','card',''],['miniapp','miniapp',''],['book','book',''],['graphic','book','layout: fill'],['hyperrobo','hyperrobo',''],['paperobo','paperobo',''],['scenario','book','source_app: hypertv'],['script','book','source_app: scriptbook'],['stack','stack','']].map(([id,mode,extra])=>({id,user_id:owner,title:id,slug:id,is_public:false,markdown_content:`---\nid: ${id}\nplay_mode: ${mode}\n${extra}\n---\n本文 ${id}`}));
+    const rows=[['card','card',''],['miniapp','miniapp',''],['book','book',''],['graphic','book','layout: fill'],['hyperrobo','hyperrobo',''],['robobook','robobook',''],['paperobo','paperobo',''],['scenario','book','source_app: hypertv'],['script','book','source_app: scriptbook'],['stack','stack','']].map(([id,mode,extra])=>({id,user_id:owner,title:id,slug:id,is_public:false,markdown_content:`---\nid: ${id}\nplay_mode: ${mode}\n${extra}\n---\n本文 ${id}`}));
     rows.push({id:'public',user_id:other,title:'Public Book',slug:'public',is_public:true,markdown_content:'---\nid: public\nplay_mode: book\nis_public: true\n---\n公開本文'});
     const state={rows,inserts:[],filters:[]};
     globalThis[Symbol.for(key)]=state;
@@ -38,7 +38,7 @@ async function harness(t) {
         return path.join(dir,destination);
     }
     const module=await compile('src/lib/server/paperoboDocuments.ts','documents.mjs',{'$env/dynamic/private':fixture,'$env/dynamic/public':fixture,'@supabase/supabase-js':fixture,'$app/environment':fixture,'$lib/content-origin':path.join(root,'src/lib/content-origin.ts'),'$lib/book-frontmatter':path.join(root,'src/lib/book-frontmatter.ts'),'./paperoboDocumentTicket':path.join(root,'src/lib/server/paperoboDocumentTicket.ts')});
-    const route=await compile('src/routes/api/paperobo/documents/+server.ts','route.mjs',{'$lib/plan':path.join(root,'src/lib/plan.ts'),'$lib/server/signatures':fixture,'$lib/server/contracts':fixture,'$lib/server/markdown-verify':fixture,'$lib/signature/contract':path.join(root,'src/lib/signature/contract.ts'),'$lib/server/paperoboDocuments':module,'$lib/signature/markers':path.join(root,'src/lib/signature/markers.ts')});
+    const route=await compile('src/routes/api/paperobo/documents/+server.ts','route.mjs',{'$lib/plan':path.join(root,'src/lib/plan.ts'),'$lib/server/signatures':fixture,'$lib/server/contracts':fixture,'$lib/server/markdown-verify':fixture,'$lib/signature/contract':path.join(root,'src/lib/signature/contract.ts'),'$lib/server/paperoboDocuments':module,'$lib/paperobo-document-selection':path.join(root,'src/lib/paperobo-document-selection.ts'),'$lib/signature/markers':path.join(root,'src/lib/signature/markers.ts')});
     const handler=(await import(pathToFileURL(route).href)).POST;
     const api=(body,secret='test-only-key')=>handler({request:new Request('https://www.hypercardbook.org/api/paperobo/documents',{method:'POST',headers:{authorization:'Bearer '+secret,'Content-Type':'application/json'},body:JSON.stringify(body)}),url:new URL('https://www.hypercardbook.org/api/paperobo/documents')});
     return {state,api,documents:await import(pathToFileURL(module).href)};
@@ -46,7 +46,7 @@ async function harness(t) {
 test('integration authenticates; selection separates all six types and includes graphic books with books',async t=>{
     const h=await harness(t);
     await assert.rejects(h.api({action:'list',kind:'card',userId:owner},'invalid'),e=>e.status===401);
-    for(const [kind,ids] of [['card',['card']],['book',['book','graphic','script','public']],['miniapp',['miniapp']],['hyperrobo',['hyperrobo']],['paperobo',['paperobo']],['scenariobook',['scenario']]]){
+    for(const [kind,ids] of [['card',['card']],['book',['book','graphic','script','public']],['miniapp',['miniapp']],['robobook',['hyperrobo','robobook']],['hyperrobo',['hyperrobo','robobook']],['paperobo',['paperobo']],['scenariobook',['scenario']]]){
         const body=await(await h.api({action:'list',kind,userId:owner})).json();
         assert.deepEqual(body.items.map(i=>i.id),ids);
         assert.ok(body.items.every(i=>i.coverUrl.startsWith('https://markdown.hypercardbook.org/paperobo/cover?ticket=')));
@@ -55,6 +55,7 @@ test('integration authenticates; selection separates all six types and includes 
     const body=await(await h.api({action:'list',kind:'book',userId:other})).json();assert.deepEqual(body.items.map(i=>i.id),['public']);
     await assert.rejects(h.api({action:'read',id:'book',userId:other}),e=>e.status===404);
     const read=await(await h.api({action:'read',id:'book',userId:owner})).json();assert.match(read.document.source,/本文 book/);
+    for(const id of ['hyperrobo','robobook'])assert.equal((await(await h.api({action:'read',id,userId:owner})).json()).document.kind,'hyperrobo');
 });
 test('private previews use expiring grants; download/add require current publication and copies are private',async t=>{
     const h=await harness(t);

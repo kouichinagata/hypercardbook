@@ -1,4 +1,4 @@
-import { isCardLike } from '$lib/play-mode';
+import { isCardLike, normalizePlayMode } from '$lib/play-mode';
 import { isTemplate } from '$lib/signature/contract';
 import type { PageServerLoad } from './$types';
 import { biographySlug, ensureBiographyBook } from '$lib/server/biography';
@@ -29,7 +29,7 @@ function parseShelfFrontmatter(markdown: string) {
         if (parts.length < 2) continue;
         const k = parts[0].trim();
         const v = parts.slice(1).join(':').trim();
-        if (k === 'play_mode') fm.playMode = v;
+        if (k === 'play_mode') fm.playMode = normalizePlayMode(v);
         if (k === 'layout' || k === 'mode' || k === 'page_mode') fm.pageLayout = v.toLowerCase();
         if (k === 'sub_title') fm.subTitle = v;
         if (k === 'launch_url') fm.launchUrl = v;
@@ -151,8 +151,8 @@ async function loadQuarksChoice(supabase: any) {
 }
 
 // The shelf only shows titles and covers. Markdown bodies are kept only where the
-// home page reads them: stacks (their item lists) and the books a HyperRobo shows in
-// its split view. HyperRobo bodies are read on demand when one is published.
+// home page reads them: stacks (their item lists) and the books a RoboBook shows in
+// its split view. RoboBook bodies are read on demand when one is published.
 function dropUnneededMarkdown(books: any[]) {
     const referenced = new Set(books.filter(b => b.hyperbookId).map(b => b.hyperbookId));
     return books.map(b => {

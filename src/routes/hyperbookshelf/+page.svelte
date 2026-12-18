@@ -30,7 +30,7 @@
         window.open(`/hyperbookshelf?books=${itemIds.join(',')}&title=${encodeURIComponent(book.title)}`, '_blank');
     }
 
-    function handleHyperRoboClick(book: any) {
+    function handleRoboBookClick(book: any) {
         const baseUrl = window.location.origin;
         window.open(`${baseUrl}/?launch_robo=${book.id}`, '_blank');
     }
@@ -100,7 +100,7 @@
             titleParam={data.title || ''}
             logoParam={data.logo || ''}
             onStackClick={handleStackClick}
-            onHyperRoboClick={handleHyperRoboClick}
+            onRoboBookClick={handleRoboBookClick}
         />
     {/if}
 </div>

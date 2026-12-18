@@ -8,6 +8,7 @@ import { createContract } from '$lib/server/contracts';
 import { validMiniAppConversation } from '$lib/server/paperoboDocumentTicket';
 import { isContract } from '$lib/signature/contract';
 import { documentSecret, documentClient, accessibleDocument, documentKind, documentLinks } from '$lib/server/paperoboDocuments';
+import { fromHyperRoboAppKind, toHyperRoboAppKind } from '$lib/paperobo-document-selection';
 /** A private copy of a document on the user's shelf; the copy has its own id, so editing it never changes the original */
 async function addToShelf(client: ReturnType<typeof documentClient>, userId: string, doc: { title: string; markdown_content: string; author?: string; cover_image?: string; theme_color?: string }): Promise<string> {
     const slug = `chat-${randomUUID()}`;
@@ -26,7 +27,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
     if (!body || typeof body.userId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.userId)) throw error(400, 'Invalid user');
     const client = documentClient();
     if (body.action === 'list') {
-        if (!['card','book','miniapp','hyperrobo','paperobo','scenariobook'].includes(body.kind)) throw error(400, 'Invalid kind');
+        const kind = fromHyperRoboAppKind(body.kind);
+        if (!['card','book','miniapp','robobook','paperobo','scenariobook'].includes(kind as string)) throw error(400, 'Invalid kind');
         const offset = Number.isSafeInteger(body.offset) && body.offset >= 0 ? body.offset : 0;
         // Filter before paginating so other document kinds never hide a matching item.
         const items: any[] = []; let matching = 0; let more = false;
@@ -34,7 +36,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
             const { data, error: dbError } = await client.from('books').select('*').or(`user_id.eq.${body.userId},is_public.eq.true`).order('updated_at', { ascending: false }).order('id').range(start,start + 199);
             if (dbError) throw error(502, '本棚を読み込めませんでした。');
             for (const row of data || []) {
-                if (documentKind(row.markdown_content || '') !== body.kind || (typeof body.query === 'string' && !String(row.title).normalize('NFKC').toLocaleLowerCase().includes(body.query.normalize('NFKC').toLocaleLowerCase().slice(0,100)))) continue;
+                if (documentKind(row.markdown_content || '') !== kind || (typeof body.query === 'string' && !String(row.title).normalize('NFKC').toLocaleLowerCase().includes(body.query.normalize('NFKC').toLocaleLowerCase().slice(0,100)))) continue;
                 if (matching++ < offset) continue;
                 if (items.length === 24) { more = true; break; }
                 items.push({ id: row.id, title: row.title, kind: body.kind, isPublic: row.is_public === true, ...documentLinks(row,body.userId,url) });
@@ -71,7 +73,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
     }
     if (body.action === 'read') {
         if (row.markdown_content.length > 1_000_000) throw error(413, '資料の本文は100万文字以内にしてください。');
-        return json({ ok: true, document: { id: row.id, title: row.title, kind: documentKind(row.markdown_content), source: row.markdown_content, isPublic: row.is_public === true } });
+        return json({ ok: true, document: { id: row.id, title: row.title, kind: toHyperRoboAppKind(documentKind(row.markdown_content)), source: row.markdown_content, isPublic: row.is_public === true } });
     }
     if (body.action === 'open') {
         const conversation = body.conversation;

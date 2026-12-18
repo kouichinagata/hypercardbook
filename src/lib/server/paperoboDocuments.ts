@@ -18,7 +18,7 @@ export function documentKind(markdown: string) {
     if (fm.secret) return null; // never listed, attached or opened in PapeRobo
     const source = markdown.match(/^---\s*([\s\S]*?)\s*---/)?.[1].match(/^source_app:\s*(.+)$/m)?.[1]?.trim();
     if (source === 'hypertv') return 'scenariobook';
-    if (['card', 'miniapp', 'hyperrobo', 'paperobo'].includes(fm.playMode)) return fm.playMode;
+    if (['card', 'miniapp', 'robobook', 'paperobo'].includes(fm.playMode)) return fm.playMode;
     if (fm.playMode === 'stack') return null;
     return 'book';
 }

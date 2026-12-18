@@ -1,4 +1,4 @@
-import { isCardLike, isMiniApp } from '$lib/play-mode';
+import { isCardLike, isMiniApp, isRoboBook } from '$lib/play-mode';
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { isSameDocument, parseBookFrontmatter } from '$lib/book-frontmatter';
@@ -97,7 +97,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
             return json({ error: dbError.message }, { status: 500 });
         }
 
-        // StackやHyperRoboが公開された場合、内包するコンテンツも自動的に公開する
+        // StackやRoboBookが公開された場合、内包するコンテンツも自動的に公開する
         // Link sharing cascades the same way (raise only, never lower)
         const cascade = resolvedIsPublic === true ? 'public' : (resolvedLinkAccess === true && bookData.link_access === true ? 'link' : null);
         if (cascade) {
@@ -109,13 +109,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
                     const lines = markdownContent.split('\n');
                     for (const line of lines) {
                         const trimmed = line.trim();
-                        // book, card, paperobo, hyperrobo のすべてのリンクからIDを抽出
-                        const match = trimmed.match(/^-\s*\[(.*?)\]\((book|card|paperobo|hyperrobo|stack):(.*)\)/);
+                        // book, card, paperobo, robobook（旧名 hyperrobo）のすべてのリンクからIDを抽出
+                        const match = trimmed.match(/^-\s*\[(.*?)\]\((book|card|paperobo|robobook|hyperrobo|stack):(.*)\)/);
                         if (match) {
                             const subId = match[3].trim();
                             if (subId && !idsToPublish.has(subId)) {
                                 idsToPublish.add(subId);
-                                // 子アイテムがさらにStackやHyperRoboであれば、その中身も再帰的に収集
+                                // 子アイテムがさらにStackやRoboBookであれば、その中身も再帰的に収集
                                 const { data: subBook } = await supabase
                                     .from('books')
                                     .select('play_mode, markdown_content')
@@ -128,8 +128,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
                             }
                         }
                     }
-                } else if (currentPlayMode === 'hyperrobo') {
-                    // HyperRobo のフロントマターから hyperbook_id を取得し、再帰的に収集
+                } else if (isRoboBook(currentPlayMode)) {
+                    // RoboBook のフロントマターから hyperbook_id を取得し、再帰的に収集
                     let hyperbookId = '';
                     const fmMatch = markdownContent.match(/^---\s*([\s\S]*?)\s*---/);
                     if (fmMatch && fmMatch[1]) {

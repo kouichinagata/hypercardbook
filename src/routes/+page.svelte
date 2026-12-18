@@ -10,7 +10,7 @@
     import PublicSearchMenu from '$lib/components/PublicSearchMenu.svelte';
     import { MAX_MINI_APPS } from '$lib/mini-app';
     import { dev } from '$app/environment';
-    import { CONTENT_KINDS, DOCUMENT_SELECTION_RESULT, readDocumentSelection, matchesDocumentSelection, selectionPublicType, type DocumentSelection, type SelectionKind } from '$lib/paperobo-document-selection';
+    import { CONTENT_KINDS, DOCUMENT_SELECTION_RESULT, readDocumentSelection, matchesDocumentSelection, selectionPublicType, toHyperRoboAppKind, type DocumentSelection, type SelectionKind } from '$lib/paperobo-document-selection';
     import Book from '$lib/components/Book.svelte';
     import Card from '$lib/components/Card.svelte';
     import { LANGUAGES } from '$lib/languages';
@@ -401,14 +401,14 @@
         const urlParams = new URLSearchParams(window.location.search);
         const launchRoboId = urlParams.get('launch_robo');
         if (launchRoboId) {
-            // Wait for the streamed shelf before looking the HyperRobo up.
+            // Wait for the streamed shelf before looking the RoboBook up.
             Promise.resolve(data.books).then((books: any[]) => {
                 let roboBook = books.find((b: any) => b.id === launchRoboId || b.slug === launchRoboId);
                 if (!roboBook && data.publicBooks) {
                     roboBook = data.publicBooks.find((b: any) => b.id === launchRoboId || b.slug === launchRoboId);
                 }
                 if (roboBook) {
-                    openHyperRoboView(roboBook);
+                    openRoboBookView(roboBook);
                 }
             }, () => {});
         }
@@ -615,8 +615,8 @@
     function handleEditBook(book: any) {
         if (book.isStack) {
             openStackEditMode(book);
-        } else if (book.playMode === 'hyperrobo') {
-            openHyperRoboEditMode(book);
+        } else if (book.playMode === 'robobook') {
+            openRoboBookEditMode(book);
         } else {
             window.open(`/workspace?id=${book.id}`, '_blank');
         }
@@ -636,28 +636,28 @@
     let selectedStackBooks = $state<any[]>([]); // Array of { id, title, isCard }
     let editingStackId = $state(''); // Empty if creating a new stack
 
-    let isHyperRoboSelectionMode = $state(false);
-    let selectedHyperRoboBooks = $state<any[]>([]); // Array of { id, title, playMode }
-    let selectedHyperRoboBookIds = $derived(selectedHyperRoboBooks.map(b => b.id));
-    let hyperRoboTitle = $state('HyperRobo001');
-    let hyperRoboDescription = $state('');
+    let isRoboBookSelectionMode = $state(false);
+    let selectedRoboBookItems = $state<any[]>([]); // Array of { id, title, playMode }
+    let selectedRoboBookIds = $derived(selectedRoboBookItems.map(b => b.id));
+    let roboBookTitle = $state('RoboBook001');
+    let roboBookDescription = $state('');
     let hideHyperbook = $state(false);
-    let showHyperRoboModal = $state(false);
-    let editingHyperRoboId = $state('');
-    let isHyperRoboPublic = $state(false);
-    let hyperRoboPublishedAt = $state<string | null>(null);
-    let isSavingHyperRobo = $state(false);
+    let showRoboBookModal = $state(false);
+    let editingRoboBookId = $state('');
+    let isRoboBookPublic = $state(false);
+    let roboBookPublishedAt = $state<string | null>(null);
+    let isSavingRoboBook = $state(false);
 
-    let showHyperRoboPublishModal = $state(false);
-    let showHyperRoboUnpublishModal = $state(false);
-    let hyperRoboConfirmLegal = $state(false);
+    let showRoboBookPublishModal = $state(false);
+    let showRoboBookUnpublishModal = $state(false);
+    let roboBookConfirmLegal = $state(false);
 
-    function getNextHyperRoboDefaultTitle() {
+    function getNextRoboBookDefaultTitle() {
         let maxNum = 0;
         if (allBooks) {
             allBooks.forEach((b: any) => {
-                if (b.playMode === 'hyperrobo' && b.title) {
-                    const match = b.title.match(/^HyperRobo(\d+)$/);
+                if (b.playMode === 'robobook' && b.title) {
+                    const match = b.title.match(/^(?:RoboBook|HyperRobo)(\d+)$/);
                     if (match) {
                         const num = parseInt(match[1], 10);
                         if (num > maxNum) {
@@ -669,7 +669,7 @@
         }
         const nextNum = maxNum + 1;
         const padded = String(nextNum).padStart(3, '0');
-        return `HyperRobo${padded}`;
+        return `RoboBook${padded}`;
     }
 
     function getNextStackDefaultTitle() {
@@ -726,8 +726,8 @@
     // Collapsible shelves (golden plates). Default: only Sample Books is closed.
     let collapsedShelves = $state<Record<string, boolean>>({ sample: true });
     function isShelfCollapsed(key: string) {
-        // Everything must stay selectable while composing a Stack / HyperRobo
-        if (isStackSelectionMode || isHyperRoboSelectionMode || isMiniAppSelectionMode) return false;
+        // Everything must stay selectable while composing a Stack / RoboBook
+        if (isStackSelectionMode || isRoboBookSelectionMode || isMiniAppSelectionMode) return false;
         return !!collapsedShelves[key];
     }
     function toggleShelf(key: string) {
@@ -741,7 +741,7 @@
     let topBooksList = $derived(
         isMiniAppSelectionMode
             ? myBooksList.filter((b: any) => matchesShelfSelection(b))
-        : isStackSelectionMode || isHyperRoboSelectionMode
+        : isStackSelectionMode || isRoboBookSelectionMode
             ? myBooksList
             : myBooksList.filter((b: any) => !stackedItemIds.has(b.id) && !stackedItemIds.has(b.slug))
     );
@@ -760,7 +760,7 @@
         { id: 'all', label: 'All' },
         { id: 'book', label: 'Books' },
         { id: 'graphic', label: 'Graphic Books' },
-        { id: 'hyperrobo', label: 'HyperRobo' },
+        { id: 'robobook', label: 'RoboBooks' },
         { id: 'paperobo', label: 'HyperRobo (AI)' },
         { id: 'hypertv', label: 'Scenario Books' },
         { id: 'card', label: 'Card' },
@@ -891,88 +891,88 @@
         stackPublishedAt = null;
     }
 
-    function toggleHyperRoboSelectionMode() {
-        isHyperRoboSelectionMode = !isHyperRoboSelectionMode;
-        if (isHyperRoboSelectionMode) {
-            selectedHyperRoboBooks = [];
-            hyperRoboTitle = getNextHyperRoboDefaultTitle();
-            hyperRoboDescription = '';
+    function toggleRoboBookSelectionMode() {
+        isRoboBookSelectionMode = !isRoboBookSelectionMode;
+        if (isRoboBookSelectionMode) {
+            selectedRoboBookItems = [];
+            roboBookTitle = getNextRoboBookDefaultTitle();
+            roboBookDescription = '';
             hideHyperbook = false;
-            editingHyperRoboId = '';
-            isHyperRoboPublic = false;
-            hyperRoboPublishedAt = null;
-            showHyperRoboModal = true;
+            editingRoboBookId = '';
+            isRoboBookPublic = false;
+            roboBookPublishedAt = null;
+            showRoboBookModal = true;
         } else {
-            showHyperRoboModal = false;
+            showRoboBookModal = false;
         }
     }
 
-    function cancelHyperRoboSelection() {
-        isHyperRoboSelectionMode = false;
-        showHyperRoboModal = false;
-        selectedHyperRoboBooks = [];
-        editingHyperRoboId = '';
-        hyperRoboDescription = '';
+    function cancelRoboBookSelection() {
+        isRoboBookSelectionMode = false;
+        showRoboBookModal = false;
+        selectedRoboBookItems = [];
+        editingRoboBookId = '';
+        roboBookDescription = '';
         hideHyperbook = false;
-        isHyperRoboPublic = false;
-        hyperRoboPublishedAt = null;
-        isSavingHyperRobo = false;
+        isRoboBookPublic = false;
+        roboBookPublishedAt = null;
+        isSavingRoboBook = false;
     }
 
-    function handleToggleHyperRoboSelection(book: any) {
+    function handleToggleRoboBookSelection(book: any) {
         const isPape = book.playMode === 'paperobo';
-        const exists = selectedHyperRoboBooks.find(b => b.id === book.id);
+        const exists = selectedRoboBookItems.find(b => b.id === book.id);
 
         if (exists) {
-            selectedHyperRoboBooks = selectedHyperRoboBooks.filter(b => b.id !== book.id);
+            selectedRoboBookItems = selectedRoboBookItems.filter(b => b.id !== book.id);
         } else {
             if (isPape) {
-                selectedHyperRoboBooks = [
-                    ...selectedHyperRoboBooks.filter(b => b.playMode !== 'paperobo'),
+                selectedRoboBookItems = [
+                    ...selectedRoboBookItems.filter(b => b.playMode !== 'paperobo'),
                     { id: book.id, title: book.title, playMode: book.playMode, coverImage: book.coverImage }
                 ];
             } else {
-                selectedHyperRoboBooks = [
-                    ...selectedHyperRoboBooks.filter(b => b.playMode === 'paperobo'),
+                selectedRoboBookItems = [
+                    ...selectedRoboBookItems.filter(b => b.playMode === 'paperobo'),
                     { id: book.id, title: book.title, playMode: book.playMode, coverImage: book.coverImage }
                 ];
             }
         }
     }
 
-    async function saveHyperRobo() {
-        if (isSavingHyperRobo) return;
+    async function saveRoboBook() {
+        if (isSavingRoboBook) return;
 
-        if (selectedHyperRoboBooks.length !== 2) {
+        if (selectedRoboBookItems.length !== 2) {
             alert('Please select one HyperRobo character and one HyperBook/Card.');
             return;
         }
 
-        const papeBook = selectedHyperRoboBooks.find(b => b.playMode === 'paperobo');
-        const hyperBook = selectedHyperRoboBooks.find(b => b.playMode !== 'paperobo');
+        const papeBook = selectedRoboBookItems.find(b => b.playMode === 'paperobo');
+        const hyperBook = selectedRoboBookItems.find(b => b.playMode !== 'paperobo');
 
         if (!papeBook || !hyperBook) {
             alert('Selection must include one HyperRobo character and one HyperBook/Card.');
             return;
         }
 
-        isSavingHyperRobo = true;
-        const titleText = hyperRoboTitle.trim() || getNextHyperRoboDefaultTitle();
-        const hyperRoboId = editingHyperRoboId || `hyperrobo-${Date.now()}`;
+        isSavingRoboBook = true;
+        const titleText = roboBookTitle.trim() || getNextRoboBookDefaultTitle();
+        const roboBookId = editingRoboBookId || `robobook-${Date.now()}`;
         const coverImageUrl = papeBook.coverImage || '';
 
         const markdown = `---
 title: ${titleText}
-author: HyperRobo
+author: RoboBook
 theme_color: black
-play_mode: hyperrobo
-id: ${hyperRoboId}
+play_mode: robobook
+id: ${roboBookId}
 cover_image: ${coverImageUrl}
-is_public: ${isHyperRoboPublic}
-${hyperRoboPublishedAt ? `published_at: ${hyperRoboPublishedAt}` : ''}
+is_public: ${isRoboBookPublic}
+${roboBookPublishedAt ? `published_at: ${roboBookPublishedAt}` : ''}
 paperobo_slug: ${papeBook.id}
 hyperbook_id: ${hyperBook.id}
-description: "${(hyperRoboDescription || '').replace(/\n/g, ' ').replace(/"/g, '\\"')}"
+description: "${(roboBookDescription || '').replace(/\n/g, ' ').replace(/"/g, '\\"')}"
 hide_hyperbook: ${hideHyperbook}
 ---
 
@@ -987,40 +987,40 @@ HyperBook: ${hyperBook.title}
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
                     markdown, 
-                    id: editingHyperRoboId ? hyperRoboId : undefined,
-                    is_public: isHyperRoboPublic,
-                    published_at: hyperRoboPublishedAt
+                    id: editingRoboBookId ? roboBookId : undefined,
+                    is_public: isRoboBookPublic,
+                    published_at: roboBookPublishedAt
                 })
             });
 
             if (response.ok) {
-                isHyperRoboSelectionMode = false;
-                showHyperRoboModal = false;
-                selectedHyperRoboBooks = [];
-                editingHyperRoboId = '';
-                isHyperRoboPublic = false;
-                hyperRoboPublishedAt = null;
-                hyperRoboDescription = '';
+                isRoboBookSelectionMode = false;
+                showRoboBookModal = false;
+                selectedRoboBookItems = [];
+                editingRoboBookId = '';
+                isRoboBookPublic = false;
+                roboBookPublishedAt = null;
+                roboBookDescription = '';
                 hideHyperbook = false;
                 await invalidateAll();
             } else {
                 const errData = await response.json();
-                alert(`Failed to save HyperRobo: ${errData.error}`);
+                alert(`Failed to save RoboBook: ${errData.error}`);
             }
         } catch (err) {
-            console.error('Save HyperRobo error:', err);
+            console.error('Save RoboBook error:', err);
             alert('An error occurred during save.');
         } finally {
-            isSavingHyperRobo = false;
+            isSavingRoboBook = false;
         }
     }
 
-    function openHyperRoboEditMode(book: any) {
-        editingHyperRoboId = book.id;
-        hyperRoboTitle = book.title;
-        isHyperRoboPublic = book.is_public || false;
-        hyperRoboPublishedAt = book.published_at || null;
-        hyperRoboDescription = book.description || '';
+    function openRoboBookEditMode(book: any) {
+        editingRoboBookId = book.id;
+        roboBookTitle = book.title;
+        isRoboBookPublic = book.is_public || false;
+        roboBookPublishedAt = book.published_at || null;
+        roboBookDescription = book.description || '';
         hideHyperbook = book.hideHyperbook || false;
 
         const paperoboSlug = book.paperoboSlug || '';
@@ -1035,56 +1035,56 @@ HyperBook: ${hyperBook.title}
             hyperBook = data.publicBooks.find((b: any) => b.id === hyperbookId || b.slug === hyperbookId);
         }
 
-        selectedHyperRoboBooks = [];
+        selectedRoboBookItems = [];
         if (papeBook) {
-            selectedHyperRoboBooks.push({ id: papeBook.id, title: papeBook.title, playMode: papeBook.playMode, coverImage: papeBook.coverImage });
+            selectedRoboBookItems.push({ id: papeBook.id, title: papeBook.title, playMode: papeBook.playMode, coverImage: papeBook.coverImage });
         }
         if (hyperBook) {
-            selectedHyperRoboBooks.push({ id: hyperBook.id, title: hyperBook.title, playMode: hyperBook.playMode, coverImage: hyperBook.coverImage });
+            selectedRoboBookItems.push({ id: hyperBook.id, title: hyperBook.title, playMode: hyperBook.playMode, coverImage: hyperBook.coverImage });
         }
 
-        isHyperRoboSelectionMode = true;
-        showHyperRoboModal = true;
+        isRoboBookSelectionMode = true;
+        showRoboBookModal = true;
     }
 
-    function handleHyperRoboPublishBtnClick() {
-        if (isHyperRoboPublic) {
-            showHyperRoboUnpublishModal = true;
+    function handleRoboBookPublishBtnClick() {
+        if (isRoboBookPublic) {
+            showRoboBookUnpublishModal = true;
         } else {
-            hyperRoboConfirmLegal = false;
-            showHyperRoboPublishModal = true;
+            roboBookConfirmLegal = false;
+            showRoboBookPublishModal = true;
         }
     }
 
-    function executeHyperRoboPublish() {
-        if (!hyperRoboConfirmLegal) return;
-        isHyperRoboPublic = true;
-        if (!hyperRoboPublishedAt) {
-            hyperRoboPublishedAt = new Date().toISOString();
+    function executeRoboBookPublish() {
+        if (!roboBookConfirmLegal) return;
+        isRoboBookPublic = true;
+        if (!roboBookPublishedAt) {
+            roboBookPublishedAt = new Date().toISOString();
         }
-        showHyperRoboPublishModal = false;
+        showRoboBookPublishModal = false;
     }
 
-    function executeHyperRoboUnpublish() {
-        isHyperRoboPublic = false;
-        showHyperRoboUnpublishModal = false;
+    function executeRoboBookUnpublish() {
+        isRoboBookPublic = false;
+        showRoboBookUnpublishModal = false;
     }
 
-    async function publishActiveHyperRobo() {
-        if (!activeHyperRobo) return;
+    async function publishActiveRoboBook() {
+        if (!activeRoboBook) return;
 
-        // The shelf does not carry HyperRobo bodies; read the current one before rewriting it.
-        let newMarkdown = activeHyperRobo.markdownContent || '';
+        // The shelf does not carry RoboBook bodies; read the current one before rewriting it.
+        let newMarkdown = activeRoboBook.markdownContent || '';
         if (!newMarkdown) {
             const { data: row, error } = await supabase
                 .from('books')
                 .select('markdown_content')
-                .eq('id', activeHyperRobo.id)
+                .eq('id', activeRoboBook.id)
                 .single();
             newMarkdown = row?.markdown_content || '';
             if (error || !newMarkdown) {
-                console.error('Failed to read HyperRobo before publishing:', error);
-                alert('Could not read this HyperRobo. Please reload and try again.');
+                console.error('Failed to read RoboBook before publishing:', error);
+                alert('Could not read this RoboBook. Please reload and try again.');
                 return;
             }
         }
@@ -1100,24 +1100,24 @@ HyperBook: ${hyperBook.title}
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
                     markdown: newMarkdown, 
-                    id: activeHyperRobo.id,
+                    id: activeRoboBook.id,
                     is_public: true,
                     published_at: new Date().toISOString()
                 })
             });
 
             if (response.ok) {
-                activeHyperRobo.isPublic = true;
-                activeHyperRobo.markdownContent = newMarkdown;
-                activeHyperRobo = { ...activeHyperRobo };
+                activeRoboBook.isPublic = true;
+                activeRoboBook.markdownContent = newMarkdown;
+                activeRoboBook = { ...activeRoboBook };
                 await invalidateAll();
-                alert('HyperRobo has been published successfully.');
+                alert('RoboBook has been published successfully.');
             } else {
                 const errData = await response.json();
                 alert(`Failed to publish: ${errData.error}`);
             }
         } catch (err) {
-            console.error('Publish HyperRobo error:', err);
+            console.error('Publish RoboBook error:', err);
             alert('An error occurred during publishing.');
         }
     }
@@ -1125,8 +1125,8 @@ HyperBook: ${hyperBook.title}
     function handleToggleSelectionWrapper(book: any) {
         if (isMiniAppSelectionMode) {
             handleToggleMiniApp(book);
-        } else if (isHyperRoboSelectionMode) {
-            handleToggleHyperRoboSelection(book);
+        } else if (isRoboBookSelectionMode) {
+            handleToggleRoboBookSelection(book);
         } else {
             handleToggleSelection(book);
         }
@@ -1198,7 +1198,7 @@ HyperBook: ${hyperBook.title}
                     alert('Please reopen the selection screen from the original HyperRobo chat.');
                     return;
                 }
-                window.opener.postMessage({ type: DOCUMENT_SELECTION_RESULT, requestId: documentSelection.requestId, kind: documentSelectionKind, refs: selectedMiniApps.map((b) => b.id) }, documentSelection.origin);
+                window.opener.postMessage({ type: DOCUMENT_SELECTION_RESULT, requestId: documentSelection.requestId, kind: toHyperRoboAppKind(documentSelectionKind), refs: selectedMiniApps.map((b) => b.id) }, documentSelection.origin);
                 miniAppSavedNotice = true;
                 cancelMiniAppSelection();
                 window.close();
@@ -2329,11 +2329,11 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
     }
 
     let isSplitViewOpen = $state(false);
-    let activeHyperRobo = $state<any>(null);
+    let activeRoboBook = $state<any>(null);
 
     let activeHyperBook = $derived.by(() => {
-        if (!activeHyperRobo) return null;
-        const hyperbookId = activeHyperRobo.hyperbookId || '';
+        if (!activeRoboBook) return null;
+        const hyperbookId = activeRoboBook.hyperbookId || '';
         let book = allBooks.find((b: any) => b.id === hyperbookId || b.slug === hyperbookId);
         if (!book && data.publicBooks) {
             book = data.publicBooks.find((b: any) => b.id === hyperbookId || b.slug === hyperbookId);
@@ -2344,15 +2344,15 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
     function toggleSplitView() {
         isSplitViewOpen = !isSplitViewOpen;
         if (!isSplitViewOpen) {
-            activeHyperRobo = null;
+            activeRoboBook = null;
         }
     }
 
-    function openHyperRoboView(book: any) {
+    function openRoboBookView(book: any) {
         const urlParams = new URLSearchParams(window.location.search);
         // If already opened via parameter in another tab, launch normally in self
         if (urlParams.has('launch_robo') || urlParams.has('embedded')) {
-            activeHyperRobo = book;
+            activeRoboBook = book;
             isSplitViewOpen = true;
         } else {
             // If clicked from normal bookshelf, open parameter-appended URL in another tab
@@ -2362,8 +2362,8 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
     }
 
     async function getLeftPaneUrl() {
-        if (activeHyperRobo) {
-            const paperoboSlug = activeHyperRobo.paperoboSlug || '';
+        if (activeRoboBook) {
+            const paperoboSlug = activeRoboBook.paperoboSlug || '';
             let paperoboBook = allBooks.find((b: any) => b.slug === paperoboSlug || b.id === paperoboSlug);
             if (!paperoboBook && data.publicBooks) {
                 paperoboBook = data.publicBooks.find((b: any) => b.slug === paperoboSlug || b.id === paperoboSlug);
@@ -2390,8 +2390,8 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         const { data: { session } } = await supabase.auth.getSession();
         let path = '/hypercard/hypercard-history-perfect?embed=true';
 
-        if (activeHyperRobo) {
-            const hyperbookId = activeHyperRobo.hyperbookId || '';
+        if (activeRoboBook) {
+            const hyperbookId = activeRoboBook.hyperbookId || '';
             const targetBook = allBooks.find((b: any) => b.id === hyperbookId || b.slug === hyperbookId);
             const isCard = targetBook ? targetBook.isCard : false;
             path = isCard ? `/hypercard/${hyperbookId}?embed=true` : `/hyperbook/${hyperbookId}?embed=true`;
@@ -2660,17 +2660,17 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                     onDownloadBook={handleDownloadBook}
                     fromPage="home"
                     showStackBtn={!isMiniAppSelectionMode}
-                    showHyperRoboBtn={!isMiniAppSelectionMode}
+                    showRoboBookBtn={!isMiniAppSelectionMode}
                     isStackSelection={shelfSelecting}
                     selectedStackBookIds={shelfSelectedIds}
-                    isHyperRoboSelection={isHyperRoboSelectionMode}
-                    selectedHyperRoboBookIds={selectedHyperRoboBookIds}
+                    isRoboBookSelection={isRoboBookSelectionMode}
+                    selectedRoboBookIds={selectedRoboBookIds}
                     onToggleSelection={handleToggleSelectionWrapper}
                     onStackClick={handleStackClick}
                     onDuplicateStack={handleDuplicateStack}
                     onToggleStackSelectionMode={toggleStackSelectionMode}
-                    onToggleHyperRoboSelectionMode={toggleHyperRoboSelectionMode}
-                    onHyperRoboClick={openHyperRoboView}
+                    onToggleRoboBookSelectionMode={toggleRoboBookSelectionMode}
+                    onRoboBookClick={openRoboBookView}
                 />
             {/if}
         {:else}
@@ -2705,14 +2705,14 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                     onPapeRoboClick={() => window.open(buildPapeRoboUrl(), '_blank', 'noopener')}
                     isStackSelection={shelfSelecting}
                     selectedStackBookIds={shelfSelectedIds}
-                    isHyperRoboSelection={isHyperRoboSelectionMode}
-                    selectedHyperRoboBookIds={selectedHyperRoboBookIds}
+                    isRoboBookSelection={isRoboBookSelectionMode}
+                    selectedRoboBookIds={selectedRoboBookIds}
                     onToggleSelection={handleToggleSelectionWrapper}
                     onStackClick={handleStackClick}
                     onDuplicateStack={handleDuplicateStack}
                     onToggleStackSelectionMode={toggleStackSelectionMode}
-                    onToggleHyperRoboSelectionMode={toggleHyperRoboSelectionMode}
-                    onHyperRoboClick={openHyperRoboView}
+                    onToggleRoboBookSelectionMode={toggleRoboBookSelectionMode}
+                    onRoboBookClick={openRoboBookView}
                 />
             {/if}
 
@@ -2732,17 +2732,17 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                     onDownloadBook={handleDownloadBook}
                     fromPage="home"
                     showStackBtn={!isMiniAppSelectionMode}
-                    showHyperRoboBtn={!isMiniAppSelectionMode}
+                    showRoboBookBtn={!isMiniAppSelectionMode}
                     isStackSelection={shelfSelecting}
                     selectedStackBookIds={shelfSelectedIds}
-                    isHyperRoboSelection={isHyperRoboSelectionMode}
-                    selectedHyperRoboBookIds={selectedHyperRoboBookIds}
+                    isRoboBookSelection={isRoboBookSelectionMode}
+                    selectedRoboBookIds={selectedRoboBookIds}
                     onToggleSelection={handleToggleSelectionWrapper}
                     onStackClick={handleStackClick}
                     onDuplicateStack={handleDuplicateStack}
                     onToggleStackSelectionMode={toggleStackSelectionMode}
-                    onToggleHyperRoboSelectionMode={toggleHyperRoboSelectionMode}
-                    onHyperRoboClick={openHyperRoboView}
+                    onToggleRoboBookSelectionMode={toggleRoboBookSelectionMode}
+                    onRoboBookClick={openRoboBookView}
                 />
             {/if}
 
@@ -2762,17 +2762,17 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                     onDownloadBook={handleDownloadBook}
                     fromPage="home"
                     showStackBtn={myBooksList.length === 0 && !isMiniAppSelectionMode}
-                    showHyperRoboBtn={myBooksList.length === 0 && !isMiniAppSelectionMode}
+                    showRoboBookBtn={myBooksList.length === 0 && !isMiniAppSelectionMode}
                     isStackSelection={shelfSelecting}
                     selectedStackBookIds={shelfSelectedIds}
-                    isHyperRoboSelection={isHyperRoboSelectionMode}
-                    selectedHyperRoboBookIds={selectedHyperRoboBookIds}
+                    isRoboBookSelection={isRoboBookSelectionMode}
+                    selectedRoboBookIds={selectedRoboBookIds}
                     onToggleSelection={handleToggleSelectionWrapper}
                     onStackClick={handleStackClick}
                     onDuplicateStack={handleDuplicateStack}
                     onToggleStackSelectionMode={toggleStackSelectionMode}
-                    onToggleHyperRoboSelectionMode={toggleHyperRoboSelectionMode}
-                    onHyperRoboClick={openHyperRoboView}
+                    onToggleRoboBookSelectionMode={toggleRoboBookSelectionMode}
+                    onRoboBookClick={openRoboBookView}
                     showMoreBtn={!showPublicSection}
                     moreDisabled={!hasMorePublic || isLoadingMorePublic}
                     onMoreClick={handleLoadPublicBooks}
@@ -2814,14 +2814,14 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                             showStackBtn={false}
                             isStackSelection={shelfSelecting}
                             selectedStackBookIds={shelfSelectedIds}
-                            isHyperRoboSelection={isHyperRoboSelectionMode}
-                            selectedHyperRoboBookIds={selectedHyperRoboBookIds}
+                            isRoboBookSelection={isRoboBookSelectionMode}
+                            selectedRoboBookIds={selectedRoboBookIds}
                             onToggleSelection={handleToggleSelectionWrapper}
                             onStackClick={handleStackClick}
                             onDuplicateStack={handleDuplicateStack}
                             onToggleStackSelectionMode={toggleStackSelectionMode}
-                            onToggleHyperRoboSelectionMode={toggleHyperRoboSelectionMode}
-                            onHyperRoboClick={openHyperRoboView}
+                            onToggleRoboBookSelectionMode={toggleRoboBookSelectionMode}
+                            onRoboBookClick={openRoboBookView}
                             showMoreBtn={ci === publicChunks.length - 1}
                             moreDisabled={!hasMorePublic || isLoadingMorePublic}
                             onMoreClick={handleLoadPublicBooks}
@@ -3012,47 +3012,47 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         </div>
     {/if}
 
-    <!-- HyperRobo Save Popup Panel -->
-    {#if showHyperRoboModal}
+    <!-- RoboBook Save Popup Panel -->
+    {#if showRoboBookModal}
         <div class="stack-popup-panel">
             <div class="stack-popup-header">
-                <h3>🤖 HyperRobo</h3>
+                <h3>🤖 RoboBook</h3>
                 <div class="stack-header-actions" style="display: flex; gap: 8px; align-items: center;">
                     <button 
                         class="stack-publish-btn" 
-                        class:is-public={isHyperRoboPublic}
-                        onclick={handleHyperRoboPublishBtnClick} 
-                        title={isHyperRoboPublic ? 'Unpublish' : 'Publish'}
+                        class:is-public={isRoboBookPublic}
+                        onclick={handleRoboBookPublishBtnClick} 
+                        title={isRoboBookPublic ? 'Unpublish' : 'Publish'}
                         style="background: none; border: none; color: #a0aec0; font-size: 1.1rem; cursor: pointer; padding: 4px;"
                     >
-                        {isHyperRoboPublic ? '👤' : '👥'}
+                        {isRoboBookPublic ? '👤' : '👥'}
                     </button>
-                    <button class="close-popup-btn" onclick={cancelHyperRoboSelection} disabled={isSavingHyperRobo}>✕</button>
+                    <button class="close-popup-btn" onclick={cancelRoboBookSelection} disabled={isSavingRoboBook}>✕</button>
                 </div>
             </div>
             <div class="stack-popup-body">
                 <p class="select-hint">Select one HyperRobo character and one HyperBook/Card from the shelf.</p>
                 
                 <div class="form-group-stack">
-                    <label for="hyperrobo-title">HyperRobo Name</label>
+                    <label for="robobook-title">RoboBook Name</label>
                     <input 
-                        id="hyperrobo-title"
+                        id="robobook-title"
                         type="text" 
-                        bind:value={hyperRoboTitle} 
-                        placeholder="HyperRobo001" 
+                        bind:value={roboBookTitle} 
+                        placeholder="RoboBook001" 
                         class="stack-title-input-field"
-                        disabled={isSavingHyperRobo}
+                        disabled={isSavingRoboBook}
                     />
                 </div>
 
                 <div class="form-group-stack">
-                    <label for="hyperrobo-description">Description</label>
+                    <label for="robobook-description">Description</label>
                     <textarea 
-                        id="hyperrobo-description"
-                        bind:value={hyperRoboDescription} 
+                        id="robobook-description"
+                        bind:value={roboBookDescription} 
                         placeholder="Enter description..." 
                         class="stack-title-input-field"
-                        disabled={isSavingHyperRobo}
+                        disabled={isSavingRoboBook}
                         rows="2"
                         style="width: 100%; padding: 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.2); color: #fff; font-family: inherit; resize: vertical; box-sizing: border-box;"
                     ></textarea>
@@ -3060,23 +3060,23 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
 
                 <div class="form-group-stack" style="display: flex; align-items: center; gap: 8px; margin: 10px 0;">
                     <input 
-                        id="hyperrobo-hide-book"
+                        id="robobook-hide-book"
                         type="checkbox" 
                         bind:checked={hideHyperbook} 
-                        disabled={isSavingHyperRobo}
+                        disabled={isSavingRoboBook}
                         style="width: auto; cursor: pointer; margin: 0;"
                     />
-                    <label for="hyperrobo-hide-book" style="margin: 0; cursor: pointer; user-select: none; color: #a0aec0; font-size: 0.85rem;">Hide HyperBook or Card</label>
+                    <label for="robobook-hide-book" style="margin: 0; cursor: pointer; user-select: none; color: #a0aec0; font-size: 0.85rem;">Hide HyperBook or Card</label>
                 </div>
 
                 <div class="stack-listbox-container">
                     <label class="listbox-label">Selected Items</label>
                     <div class="stack-listbox">
-                        {#if selectedHyperRoboBooks.length === 0}
+                        {#if selectedRoboBookItems.length === 0}
                             <div class="empty-listbox">No items selected</div>
                         {:else}
                             <div class="listbox-items">
-                                {#each selectedHyperRoboBooks as item}
+                                {#each selectedRoboBookItems as item}
                                     <div class="listbox-item">
                                         <span class="item-title" title={item.title}>{item.title}</span>
                                         <span class="item-badge">{item.playMode === 'paperobo' ? 'HyperRobo' : 'Book'}</span>
@@ -3088,9 +3088,9 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                 </div>
             </div>
             <div class="stack-popup-footer">
-                <button class="btn-popup btn-popup-secondary" onclick={cancelHyperRoboSelection} disabled={isSavingHyperRobo}>Cancel</button>
-                <button class="btn-popup btn-popup-primary" onclick={saveHyperRobo} disabled={selectedHyperRoboBooks.length !== 2 || isSavingHyperRobo}>
-                    {isSavingHyperRobo ? 'Saving...' : 'Save'}
+                <button class="btn-popup btn-popup-secondary" onclick={cancelRoboBookSelection} disabled={isSavingRoboBook}>Cancel</button>
+                <button class="btn-popup btn-popup-primary" onclick={saveRoboBook} disabled={selectedRoboBookItems.length !== 2 || isSavingRoboBook}>
+                    {isSavingRoboBook ? 'Saving...' : 'Save'}
                 </button>
             </div>
         </div>
@@ -3143,9 +3143,9 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         </div>
     {/if}
 
-    <!-- HyperRobo Publish confirmation modal -->
-    {#if showHyperRoboPublishModal}
-        <div class="modal-overlay" onclick={() => showHyperRoboPublishModal = false} role="presentation">
+    <!-- RoboBook Publish confirmation modal -->
+    {#if showRoboBookPublishModal}
+        <div class="modal-overlay" onclick={() => showRoboBookPublishModal = false} role="presentation">
             <div class="publish-modal-card" onclick={(e) => e.stopPropagation()} role="presentation">
                 <div class="publish-modal-body">
                     <p>Published content is visible to everyone.</p>
@@ -3153,13 +3153,13 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                     <p>Other users can reuse and build upon your work.</p>
                     
                     <label class="publish-confirm-label">
-                        <input type="checkbox" bind:checked={hyperRoboConfirmLegal} />
+                        <input type="checkbox" bind:checked={roboBookConfirmLegal} />
                         <span>I confirm that my data is legal and follows the rules.</span>
                     </label>
                 </div>
                 <div class="publish-modal-footer">
-                    <button class="btn-cancel" onclick={() => showHyperRoboPublishModal = false}>Cancel</button>
-                    <button class="btn-publish" onclick={executeHyperRoboPublish} disabled={!hyperRoboConfirmLegal}>
+                    <button class="btn-cancel" onclick={() => showRoboBookPublishModal = false}>Cancel</button>
+                    <button class="btn-publish" onclick={executeRoboBookPublish} disabled={!roboBookConfirmLegal}>
                         Publish
                     </button>
                 </div>
@@ -3167,16 +3167,16 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         </div>
     {/if}
 
-    <!-- HyperRobo Unpublish confirmation modal -->
-    {#if showHyperRoboUnpublishModal}
-        <div class="modal-overlay" onclick={() => showHyperRoboUnpublishModal = false} role="presentation">
+    <!-- RoboBook Unpublish confirmation modal -->
+    {#if showRoboBookUnpublishModal}
+        <div class="modal-overlay" onclick={() => showRoboBookUnpublishModal = false} role="presentation">
             <div class="publish-modal-card" onclick={(e) => e.stopPropagation()} role="presentation">
                 <div class="publish-modal-body">
                     <p>Make this private?</p>
                 </div>
                 <div class="publish-modal-footer">
-                    <button class="btn-cancel" onclick={() => showHyperRoboUnpublishModal = false}>Cancel</button>
-                    <button class="btn-publish" onclick={executeHyperRoboUnpublish}>
+                    <button class="btn-cancel" onclick={() => showRoboBookUnpublishModal = false}>Cancel</button>
+                    <button class="btn-publish" onclick={executeRoboBookUnpublish}>
                         Make Private
                     </button>
                 </div>
@@ -4118,7 +4118,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
     <!-- Left-right split view (Experimental) -->
     {#if isSplitViewOpen}
         <div class="split-view-container">
-            {#if !activeHyperRobo?.hideHyperbook}
+            {#if !activeRoboBook?.hideHyperbook}
                 <div class="split-view-header">
                     <!-- Left header -->
                     <div class="header-left-pane">
@@ -4131,9 +4131,9 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                     </div>
                 </div>
             {/if}
-            <div class="split-view-panes" style={activeHyperRobo?.hideHyperbook ? "height: 100% !important;" : ""}>
+            <div class="split-view-panes" style={activeRoboBook?.hideHyperbook ? "height: 100% !important;" : ""}>
                 <!-- Left: PapeRobo -->
-                <div class="split-pane left-pane" class:full-width={activeHyperRobo?.hideHyperbook}>
+                <div class="split-pane left-pane" class:full-width={activeRoboBook?.hideHyperbook}>
                     {#await getLeftPaneUrl() then src}
                         <iframe 
                             {src} 
@@ -4146,7 +4146,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                     {/await}
                 </div>
                 <!-- Right: HyperCardBook -->
-                <div class="split-pane right-pane" style={activeHyperRobo?.hideHyperbook ? "display: none !important;" : ""}>
+                <div class="split-pane right-pane" style={activeRoboBook?.hideHyperbook ? "display: none !important;" : ""}>
                     {#if activeHyperBook}
                         {#if activeHyperBook.isCard}
                             <div class="right-pane-card-wrapper">

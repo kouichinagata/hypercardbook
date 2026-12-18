@@ -1,6 +1,7 @@
+import { normalizePlayMode } from './play-mode.ts';
 export const DOCUMENT_SELECTION_RESULT = 'paperobo:document-selection';
 export const CONTENT_KINDS = [
-    { kind: 'miniapp', title: 'miniApp' }, { kind: 'hyperrobo', title: 'HyperRobo' },
+    { kind: 'miniapp', title: 'miniApp' }, { kind: 'robobook', title: 'RoboBook' },
     { kind: 'paperobo', title: 'HyperRobo (AI)' }, { kind: 'scenariobook', title: 'ScenarioBook' }
 ] as const;
 export type SelectionKind = 'card' | 'book' | typeof CONTENT_KINDS[number]['kind'];
@@ -18,7 +19,12 @@ export function readDocumentSelection(url: URL, dev = false): DocumentSelection 
 export function matchesDocumentSelection(book: { playMode?: string; sourceApp?: string; source_app?: string; isStack?: boolean }, kind: SelectionKind | null): boolean {
     if (!kind || book.isStack || book.playMode === 'stack') return false;
     const source = book.sourceApp || book.source_app;
-    const actual = source === 'hypertv' ? 'scenariobook' : ['card','miniapp','hyperrobo','paperobo'].includes(book.playMode || '') ? book.playMode : 'book';
+    const playMode = normalizePlayMode(book.playMode || '');
+    const actual = source === 'hypertv' ? 'scenariobook' : ['card','miniapp','robobook','paperobo'].includes(playMode) ? playMode : 'book';
     return actual === kind;
 }
 export const selectionPublicType = (kind: SelectionKind | null) => kind === 'scenariobook' ? 'hypertv' : kind || 'all';
+// The HyperRobo app still names a RoboBook by its old kind, `hyperrobo`: read and send that name at the boundary.
+const HYPERROBO_APP_ROBOBOOK_KIND = 'hyperrobo';
+export const fromHyperRoboAppKind = (kind: unknown) => kind === HYPERROBO_APP_ROBOBOOK_KIND ? 'robobook' : kind;
+export const toHyperRoboAppKind = <T>(kind: T) => kind === 'robobook' ? HYPERROBO_APP_ROBOBOOK_KIND : kind;

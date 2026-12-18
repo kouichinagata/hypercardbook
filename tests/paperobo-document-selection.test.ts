@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readDocumentSelection, matchesDocumentSelection, selectionPublicType } from '../src/lib/paperobo-document-selection.ts';
+import { readDocumentSelection, matchesDocumentSelection, selectionPublicType, fromHyperRoboAppKind, toHyperRoboAppKind } from '../src/lib/paperobo-document-selection.ts';
 const params = {paperobo_select:'card',request_id:'11111111-1111-4111-8111-111111111111',paperobo_origin:'https://robo.hypercardbook.org',limit:'3'};
 const url = (change={}) => new URL('https://www.hypercardbook.org/?'+new URLSearchParams({...params,...change}));
 test('selection handoff accepts only HyperRobo origins, bounded limits and a request id',()=>{
@@ -11,9 +11,16 @@ test('selection handoff accepts only HyperRobo origins, bounded limits and a req
     assert.ok(readDocumentSelection(url({paperobo_origin:'http://localhost:5180'}),true));
 });
 test('the existing shelf filters Card/MiniApp and the four content types; ordinary and graphic books remain books',()=>{
-    const rows=[{playMode:'card'},{playMode:'miniapp'},{playMode:'book'},{playMode:'book',isGraphicBook:true},{playMode:'hyperrobo'},{playMode:'paperobo'},{playMode:'book',sourceApp:'hypertv'},{playMode:'book',sourceApp:'scriptbook'},{playMode:'stack'}];
-    for(const [kind,indices] of [['card',[0]],['miniapp',[1]],['book',[2,3,7]],['hyperrobo',[4]],['paperobo',[5]],['scenariobook',[6]]])assert.deepEqual(rows.flatMap((row,index)=>matchesDocumentSelection(row,kind as any)?[index]:[]),indices);
+    const rows=[{playMode:'card'},{playMode:'miniapp'},{playMode:'book'},{playMode:'book',isGraphicBook:true},{playMode:'robobook'},{playMode:'paperobo'},{playMode:'book',sourceApp:'hypertv'},{playMode:'book',sourceApp:'scriptbook'},{playMode:'stack'},{playMode:'hyperrobo'}];
+    for(const [kind,indices] of [['card',[0]],['miniapp',[1]],['book',[2,3,7]],['robobook',[4,9]],['paperobo',[5]],['scenariobook',[6]]])assert.deepEqual(rows.flatMap((row,index)=>matchesDocumentSelection(row,kind as any)?[index]:[]),indices);
     assert.ok(rows.every(row=>!matchesDocumentSelection(row,null)));
     assert.equal(selectionPublicType('scenariobook'),'hypertv');
     assert.equal(selectionPublicType('book'),'book');
+});
+test('a RoboBook keeps its old kind name, hyperrobo, only at the HyperRobo app boundary',()=>{
+    assert.equal(fromHyperRoboAppKind('hyperrobo'),'robobook');
+    assert.equal(fromHyperRoboAppKind('card'),'card');
+    assert.equal(toHyperRoboAppKind('robobook'),'hyperrobo');
+    assert.equal(toHyperRoboAppKind('paperobo'),'paperobo');
+    assert.equal(selectionPublicType('robobook'),'robobook');
 });

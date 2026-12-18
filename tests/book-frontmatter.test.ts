@@ -54,3 +54,10 @@ test('stripFrontmatter drops only the YAML block at the top', () => {
     // A "---" not on a line of its own is not front matter
     assert.equal(stripFrontmatter('---x\ntitle: Lib\n---\n'), '---x\ntitle: Lib\n---\n');
 });
+
+test('a RoboBook saved under its old play_mode, hyperrobo, is read as a RoboBook', () => {
+    const old = '---\nid: hyperrobo-1\ntitle: HyperRobo001\nplay_mode: hyperrobo\n---\n# r';
+    const renamed = '---\nid: hyperrobo-1\ntitle: HyperRobo001\nplay_mode: robobook\n---\n# r';
+    assert.equal(parseBookFrontmatter(old).playMode, 'robobook');
+    assert.equal(isSameDocument(old, renamed), true);
+});

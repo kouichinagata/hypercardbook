@@ -1,4 +1,4 @@
-import { isCardLike } from '$lib/play-mode';
+import { isCardLike, normalizePlayMode } from '$lib/play-mode';
 import { isTemplate } from '$lib/signature/contract';
 
 const PUBLIC_BOOK_COLUMNS =
@@ -46,7 +46,7 @@ function formatPublicBook(book: any) {
             if (parts.length < 2) continue;
             const key = parts[0].trim();
             const value = parts.slice(1).join(':').trim();
-            if (key === 'play_mode') playMode = value;
+            if (key === 'play_mode') playMode = normalizePlayMode(value);
             if (/^\S/.test(line) && (key === 'layout' || key === 'mode' || key === 'page_mode')) pageLayout = value.toLowerCase();
             if (key === 'launch_url') launchUrl = value;
             if (key === 'paperobo_slug') paperoboSlug = value;
@@ -95,12 +95,12 @@ function formatPublicBook(book: any) {
 
 export function matchesPublicBookType(book: ReturnType<typeof formatPublicBook>, type: string) {
     if (type === 'book') {
-        return !book.isCard && book.playMode !== 'paperobo' && book.playMode !== 'hyperrobo' &&
+        return !book.isCard && book.playMode !== 'paperobo' && book.playMode !== 'robobook' &&
             book.playMode !== 'stack' && book.sourceApp !== 'hypertv';
     }
     if (type === 'graphic') return book.isGraphicBook;
     if (type === 'paperobo') return book.playMode === 'paperobo';
-    if (type === 'hyperrobo') return book.playMode === 'hyperrobo';
+    if (type === 'robobook' || type === 'hyperrobo') return book.playMode === 'robobook';
     if (type === 'hypertv') return book.sourceApp === 'hypertv';
     if (type === 'card') return book.playMode === 'card';
     if (type === 'miniapp') return book.isMiniApp;
