@@ -15,6 +15,8 @@
     import { blankLineBreaks } from '$lib/card-html';
     import { VerifyView, type VerifySigner } from '$lib/signature/verify-view.svelte';
     import { watchScripts } from '$lib/card-scripts';
+    import { createSpeaker } from '$lib/speech';
+    import { startPageTranslation, type PageTranslation } from '$lib/translate';
 
     let { 
         markdown = '', 
@@ -63,19 +65,21 @@
     let isSpeaking = $state(false);
     const mermaidScriptUrl = 'https://cdn.jsdelivr.net/npm/mermaid@12.3.0/dist/mermaid.min.js';
 
+    // Pressing 🔊 again stops the reading
+    const speaker = createSpeaker((speaking) => { isSpeaking = speaking; });
+
     function handleToggleSpeak() {
         if (!browser || !window.speechSynthesis) return;
         
         if (isSpeaking) {
-            window.speechSynthesis.cancel();
-            isSpeaking = false;
+            speaker.stop();
             return;
         }
         
         if (currentIndex === -1) {
             let textToSpeak = `Title: ${title}`;
             if (author) textToSpeak += `, Author: ${author}`;
-            speak(textToSpeak);
+            void speak(textToSpeak);
             return;
         }
         
@@ -90,14 +94,13 @@
         }
         
         if (!textToSpeak.trim()) return;
-        speak(textToSpeak);
+        void speak(textToSpeak);
     }
 
-    function speak(text: string) {
+    async function speak(text: string) {
         if (!window.speechSynthesis) return;
-        window.speechSynthesis.cancel();
         
-        const cleanText = text
+        let cleanText = text
             .replace(/<[^>]*>/g, '')
             .replace(/#+\s*/g, '')
             .replace(/[*_`~-]/g, '')
@@ -105,30 +108,23 @@
             
         if (!cleanText) return;
         
-        isSpeaking = true;
-        const utterance = new SpeechSynthesisUtterance(cleanText);
-        
         // Ensure robust language code matching from LANGUAGES definition
         const matchedLang = LANGUAGES.find(l => l.code === language) || 
                             LANGUAGES.find(l => l.code.split('-')[0].toLowerCase() === (language || 'ja').split('-')[0].toLowerCase());
-        utterance.lang = matchedLang ? matchedLang.locale : 'ja-JP';
-        
-        console.log(`[TTS] Speaking with lang: ${utterance.lang} (raw language prop: ${language})`);
+        let lang = matchedLang ? matchedLang.locale : 'ja-JP';
 
-        utterance.onend = () => {
-            isSpeaking = false;
-        };
-        utterance.onerror = (event) => {
-            console.error('[TTS] SpeechSynthesisUtterance error:', event);
-            isSpeaking = false;
-        };
-        
-        // Add a slight delay before speaking to avoid engine sync bugs in Chrome/macOS
-        setTimeout(() => {
-            if (isSpeaking && window.speechSynthesis) {
-                window.speechSynthesis.speak(utterance);
+        // While the page is translated, the translation is read in its own language
+        if (translation) {
+            try {
+                cleanText = await translation.translateText(cleanText);
+                lang = translation.locale;
+            } catch (error) {
+                console.error('[TTS] Could not translate the text to read:', error);
             }
-        }, 50);
+        }
+        
+        console.log(`[TTS] Speaking with lang: ${lang} (raw language prop: ${language})`);
+        speaker.speak(cleanText, lang);
     }
 
     $effect(() => {
@@ -137,12 +133,30 @@
         const _ = currentIndex;
         
         untrack(() => {
-            if (browser && window.speechSynthesis && isSpeaking) {
-                window.speechSynthesis.cancel();
-                isSpeaking = false;
-            }
+            if (browser && isSpeaking) speaker.stop();
         });
     });
+
+    // 🇺🇳 Translate: pressing it again shows the original text
+    let translation = $state<PageTranslation | null>(null);
+    let isTranslating = $state(false);
+
+    async function handleToggleTranslate() {
+        if (!browser || !bookEl || isTranslating) return;
+        if (translation) {
+            translation.stop();
+            translation = null;
+            return;
+        }
+        isTranslating = true;
+        try {
+            const result = await startPageTranslation(bookEl, language);
+            if (typeof result === 'string') alert(result);
+            else translation = result;
+        } finally {
+            isTranslating = false;
+        }
+    }
 
     // Helper to calculate the single-page index matching the flat pages array
     function getPlainPageIndex(): number {
@@ -1321,9 +1335,8 @@
             if (continuousScrollFrame !== null) {
                 cancelAnimationFrame(continuousScrollFrame);
             }
-            if (browser && window.speechSynthesis) {
-                window.speechSynthesis.cancel();
-            }
+            if (browser) speaker.stop();
+            translation?.stop();
         };
     });
 </script>
@@ -1345,6 +1358,11 @@
             {#if activePluginIds.includes('reading-aloud')}
                 <button class="theme-switch" onclick={handleToggleSpeak} title="Read Aloud">
                     {isSpeaking ? '⏸️' : '🔊'}
+                </button>
+            {/if}
+            {#if activePluginIds.includes('translate')}
+                <button class="theme-switch" class:translating={isTranslating} onclick={handleToggleTranslate} title={translation ? 'Show Original' : 'Translate'} aria-pressed={!!translation}>
+                    🇺🇳
                 </button>
             {/if}
             <button class="theme-switch" onclick={toggleViewMode} title="Switch View">
@@ -1650,6 +1668,14 @@
         background: var(--page-color); color: var(--text-color);
         cursor: pointer; font-size: 11px;
         transition: 0.3s;
+    }
+    .theme-switch[aria-pressed="true"] {
+        outline: 2px solid var(--text-color);
+        outline-offset: 1px;
+    }
+    .theme-switch.translating {
+        opacity: 0.5;
+        cursor: progress;
     }
     .theme-switch-container .theme-switch {
         height: 34px;

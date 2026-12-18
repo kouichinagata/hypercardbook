@@ -6,7 +6,7 @@
     import Bookshelf from '$lib/components/Bookshelf.svelte';
     import AiModelPicker from '$lib/components/AiModelPicker.svelte';
     import { AI_KEYS_CHANGED_EVENT, aiRequestHeaders } from '$lib/ai-model';
-    import { DEFAULT_ACTIVE_PLUGIN_IDS } from '$lib/plugins';
+    import { nextDisabledPluginIds, resolveActivePluginIds } from '$lib/plugins';
     import PublicSearchMenu from '$lib/components/PublicSearchMenu.svelte';
     import { MAX_MINI_APPS } from '$lib/mini-app';
     import { dev } from '$app/environment';
@@ -362,7 +362,8 @@
         // Check onboarding trigger (new logins with empty profile data)
         if (data.session?.user) {
             const metadata = data.session.user.user_metadata || {};
-            activePluginIds = metadata.active_plugin_ids || DEFAULT_ACTIVE_PLUGIN_IDS;
+            activePluginIds = resolveActivePluginIds(metadata);
+            disabledPluginIds = metadata.disabled_plugin_ids || [];
             
             if (!metadata.nickname || !metadata.language) {
                 onboardingNickname = metadata.nickname || metadata.full_name || metadata.name || data.session.user.email?.split('@')[0] || '';
@@ -1606,6 +1607,11 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
             id: 'reading-aloud',
             name: 'Reading aloud',
             description: 'Enable native vocal read-aloud option for pages using browser SpeechSynthesis.'
+        },
+        {
+            id: 'translate',
+            name: '🇺🇳 Translate',
+            description: "Translate pages into your browser's language (into English when the page is already in it), using the browser's built-in translator."
         }
     ];
 
@@ -1622,6 +1628,8 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
     }
 
     let activePluginIds = $state<string[]>([]);
+    // 既定 ON のプラグインのうち、本人が OFF にしたもの
+    let disabledPluginIds = $state<string[]>([]);
     let userSkills = $state<SkillListItem[]>([]);
     let builtinSkills = $state<BuiltinSkillItem[]>([]);
     let skillsLoadError = $state('');
@@ -1739,12 +1747,16 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
     // 組み込み Skill と Plugins は activePluginIds で有効化し、その場で保存する
     async function toggleActivePlugin(id: string) {
         const previous = activePluginIds;
-        activePluginIds = previous.includes(id) ? previous.filter(x => x !== id) : [...previous, id];
+        const previousDisabled = disabledPluginIds;
+        const enabled = !previous.includes(id);
+        activePluginIds = enabled ? [...previous, id] : previous.filter(x => x !== id);
+        disabledPluginIds = nextDisabledPluginIds({ disabled_plugin_ids: previousDisabled }, id, enabled);
         const { error: updateError } = await supabase.auth.updateUser({
-            data: { active_plugin_ids: $state.snapshot(activePluginIds) }
+            data: { active_plugin_ids: $state.snapshot(activePluginIds), disabled_plugin_ids: $state.snapshot(disabledPluginIds) }
         });
         if (updateError) {
             activePluginIds = previous;
+            disabledPluginIds = previousDisabled;
             alert(`Failed to update plugins: ${updateError.message}`);
         }
     }
@@ -1937,7 +1949,8 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         githubOwner = metadata.github_owner || '';
         githubRepo = metadata.github_repo || '';
         
-        activePluginIds = metadata.active_plugin_ids || DEFAULT_ACTIVE_PLUGIN_IDS;
+        activePluginIds = resolveActivePluginIds(metadata);
+        disabledPluginIds = metadata.disabled_plugin_ids || [];
         resetSkillForm();
         
         settingsActiveTab = 'profile';

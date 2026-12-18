@@ -8,7 +8,7 @@
     import Card from '$lib/components/Card.svelte';
     import SecretDocument from '$lib/components/SecretDocument.svelte';
     import AiModelPicker from '$lib/components/AiModelPicker.svelte';
-    import { DEFAULT_ACTIVE_PLUGIN_IDS } from '$lib/plugins';
+    import { resolveActivePluginIds } from '$lib/plugins';
     import { AI_KEYS_CHANGED_EVENT, aiRequestHeaders, hasUserGeminiKey, imageModelLabel, imageRequestHeaders, selectedImageModel } from '$lib/ai-model';
     import { assemblePictureBook, describePictureResult, extractPictureJob, fillPictureUnits, runPictureJob, type PictureJob, type PictureResult } from '$lib/picture-book-job';
     import { applyImageEdit, describeImageEditResult, extractImageEditJob, runImageEditJob, type ImageEditJob } from '$lib/image-edit-job';
@@ -1727,7 +1727,7 @@ ${markdown}
         }
 
         const metadata = data.session?.user?.user_metadata || {};
-        activePluginIds = metadata.active_plugin_ids || DEFAULT_ACTIVE_PLUGIN_IDS;
+        activePluginIds = resolveActivePluginIds(metadata);
 
         const urlMode = page.url.searchParams.get('mode');
         if (urlMode === 'card') {

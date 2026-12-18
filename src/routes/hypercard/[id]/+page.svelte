@@ -2,7 +2,7 @@
     import Card from '$lib/components/Card.svelte';
     import SecretDocument from '$lib/components/SecretDocument.svelte';
     import { parseBookFrontmatter } from '$lib/book-frontmatter';
-    import { DEFAULT_ACTIVE_PLUGIN_IDS } from '$lib/plugins';
+    import { resolveActivePluginIds } from '$lib/plugins';
     import { onMount } from 'svelte';
     import { page } from '$app/state';
     import SignNavigator from '$lib/signature/SignNavigator.svelte';
@@ -13,7 +13,7 @@
     import { changeableSignKinds, hasSignMarkers } from '$lib/signature/markers';
 
     let { data } = $props();
-    let activePluginIds = $derived(data.session?.user?.user_metadata?.active_plugin_ids || DEFAULT_ACTIVE_PLUGIN_IDS);
+    let activePluginIds = $derived(resolveActivePluginIds(data.session?.user?.user_metadata));
 
     // Signing: anyone with the link signs your / MarkdownAIverify slots; `my` is the owner's (logged in)
     let markdown = $state(data.markdown);

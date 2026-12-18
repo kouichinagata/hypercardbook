@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onDestroy, onMount, tick } from 'svelte';
+    import { onDestroy, onMount, tick, untrack } from 'svelte';
     import { browser } from '$app/environment';
     import './markdown-verify.css';
     import './verify-fields.css';
@@ -10,6 +10,8 @@
     import { VerifyView, type VerifySigner } from '$lib/signature/verify-view.svelte';
     import { RemoteCalcTables } from '$lib/signature/remote-calc.svelte';
     import { watchScripts } from '$lib/card-scripts';
+    import { createSpeaker } from '$lib/speech';
+    import { startPageTranslation, type PageTranslation } from '$lib/translate';
 
     let {
         markdown = '',
@@ -184,50 +186,65 @@
     // Text to Speech states & methods
     let isSpeaking = $state(false);
 
-    function handleToggleSpeak() {
+    // Pressing 🔊 again stops the reading
+    const speaker = createSpeaker((speaking) => { isSpeaking = speaking; });
+
+    async function handleToggleSpeak() {
         if (!browser || !window.speechSynthesis) return;
         
         if (isSpeaking) {
-            window.speechSynthesis.cancel();
-            isSpeaking = false;
+            speaker.stop();
             return;
         }
         
-        const textToSpeak = cardBodyHtml.replace(/<[^>]*>/g, '').trim();
-        
-        if (!textToSpeak.trim()) return;
-        speak(textToSpeak);
+        let textToSpeak = cardBodyHtml.replace(/<[^>]*>/g, '').trim();
+        if (!textToSpeak) return;
+
+        // While the card is translated, the translation is read in its own language
+        let lang = 'ja-JP';
+        if (translation) {
+            try {
+                textToSpeak = await translation.translateText(textToSpeak);
+                lang = translation.locale;
+            } catch (error) {
+                console.error('[TTS] Could not translate the text to read:', error);
+            }
+        }
+        speaker.speak(textToSpeak, lang);
     }
 
-    function speak(text: string) {
-        if (!window.speechSynthesis) return;
-        window.speechSynthesis.cancel();
-        
-        isSpeaking = true;
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'ja-JP';
-        utterance.onend = () => {
-            isSpeaking = false;
-        };
-        utterance.onerror = () => {
-            isSpeaking = false;
-        };
-        
-        window.speechSynthesis.speak(utterance);
+    // 🇺🇳 Translate: pressing it again shows the original text
+    let translation = $state<PageTranslation | null>(null);
+    let isTranslating = $state(false);
+
+    async function handleToggleTranslate() {
+        if (!browser || !bodyEl || isTranslating) return;
+        if (translation) {
+            translation.stop();
+            translation = null;
+            return;
+        }
+        isTranslating = true;
+        try {
+            const result = await startPageTranslation(bodyEl);
+            if (typeof result === 'string') alert(result);
+            else translation = result;
+        } finally {
+            isTranslating = false;
+        }
     }
 
     onDestroy(() => {
-        if (browser && window.speechSynthesis) {
-            window.speechSynthesis.cancel();
-        }
+        if (browser) speaker.stop();
+        translation?.stop();
     });
 
     $effect(() => {
-        // Cancel speaking if markdown changes
-        if (markdown && browser && window.speechSynthesis && isSpeaking) {
-            window.speechSynthesis.cancel();
-            isSpeaking = false;
-        }
+        // Cancel speaking if markdown changes (only markdown is tracked: reading isSpeaking here would stop every reading as it starts)
+        const _ = markdown;
+        untrack(() => {
+            if (browser && isSpeaking) speaker.stop();
+        });
     });
 
     // Parse Card values
@@ -352,11 +369,16 @@
     {/if}
 
     <div class="card-webview-frame-wrapper" class:embed-mode={isEmbed}>
-        {#if !isEmbed || activePluginIds.includes('reading-aloud')}
+        {#if !isEmbed || activePluginIds.includes('reading-aloud') || activePluginIds.includes('translate')}
         <div class="card-action-container" class:embed-mode={isEmbed}>
             {#if activePluginIds.includes('reading-aloud')}
                 <button class="card-action-btn" onclick={handleToggleSpeak} title="Read Aloud">
                     {isSpeaking ? '⏸️' : '🔊'}
+                </button>
+            {/if}
+            {#if activePluginIds.includes('translate')}
+                <button class="card-action-btn" class:active={!!translation} onclick={handleToggleTranslate} disabled={isTranslating} title={translation ? 'Show Original' : 'Translate'} aria-pressed={!!translation}>
+                    🇺🇳
                 </button>
             {/if}
             {#if !isEmbed}
@@ -457,13 +479,22 @@
     }
 
     /* Card Action Buttons (Floating Panel) */
+    /* Sticky, so the buttons stay in reach while a long card is scrolled (and read aloud) */
     .card-action-container {
-        position: absolute;
+        position: sticky;
         top: 20px;
-        right: 40px;
+        height: 0;
+        align-self: flex-end;
+        margin-right: 40px;
+        overflow: visible;
         z-index: 100;
         display: flex;
         gap: 8px;
+    }
+
+    .card-action-btn.active {
+        border-color: rgba(255, 255, 255, 0.6);
+        background: rgba(255, 255, 255, 0.2);
     }
 
     .card-action-btn {
@@ -584,7 +615,7 @@
 
     .card-action-container.embed-mode {
         top: 20px;
-        right: 20px;
+        margin-right: 20px;
     }
 
     .card-webview-frame.embed-mode {
