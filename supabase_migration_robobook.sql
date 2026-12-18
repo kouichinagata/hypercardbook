@@ -11,6 +11,11 @@
 
 BEGIN;
 
+-- 書き換えで updated_at が今の時刻になると、各ユーザーの棚の並び順が変わる。
+-- このトランザクションの間だけ updated_at のトリガーを止め、最後に戻す。
+-- （version は books_bump_version で +1 される。RoboBook に翻訳キャッシュは無い）
+ALTER TABLE public.books DISABLE TRIGGER trigger_books_updated_at;
+
 -- 1. フロントマター（先頭の --- から次の --- まで）の play_mode: hyperrobo だけを書き換える。
 --    本文に同じ文字列があっても触らない。
 UPDATE public.books
@@ -40,5 +45,7 @@ BEGIN
     END IF;
 END;
 $$;
+
+ALTER TABLE public.books ENABLE TRIGGER trigger_books_updated_at;
 
 COMMIT;
