@@ -166,8 +166,8 @@
             const isLocal = typeof window !== 'undefined' &&
                 (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
             const targetUrl = isLocal
-                ? 'http://localhost:3500/hypercardtv/hypertv'
-                : 'https://www.tatetop.com/hypercardtv/hypertv';
+                ? 'http://localhost:3500/'
+                : 'https://tv.hypercardbook.org/';
 
             const params = new URLSearchParams();
             params.set('bookId', book.id);
@@ -260,7 +260,7 @@
                 <button
                     type="button"
                     class="top-shelf-hypercardtv-btn"
-                    onclick={() => window.open('https://www.tatetop.com/hypercardtv/hypertv', '_blank')}
+                    onclick={() => window.open('https://tv.hypercardbook.org/', '_blank')}
                 >
                     📺 Hyper-TV
                 </button>
