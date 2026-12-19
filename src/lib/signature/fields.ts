@@ -4,6 +4,9 @@
 //            $API_KEY={{MarkdownAIsecretConfirm}}: for what must stay safe. Entered once with its Confirm button, then never
 //            shown again and used only by the Skill as it was at that moment (see secret-grant.ts). The marker stays as it is.
 //            The two are different things: a value saved in one is not readable as the other.
+// Every marker may be written MarkdownAI… or MarkdownUI… ({{MarkdownUIinput}}, {{/MarkdownUIselect}}): the two families
+// work the same here for now, but are told apart (FieldMarker.family) and kept as written when a value is saved, because
+// MarkdownAI… documents are to move to the MarkdownAI server while MarkdownUI… ones stay on HyperCardBook.
 // MarkdownAI form fields in Markdown. Each kind comes in two versions:
 //   {{MarkdownAIinputConfirm:…}} / {{MarkdownAIcheckConfirm}} / {{MarkdownAIradioConfirm}}
 //            Confirmed once with its Confirm button: the marker is replaced and never comes back. An input, img or calc Confirm
@@ -43,10 +46,14 @@ import { validateFormula } from './formula.ts';
 export type FieldKind = 'input' | 'check' | 'radio' | 'slider' | 'select' | 'button' | 'img' | 'calc' | 'skill' | 'secret';
 export type InputSpec = { type: 'text' | 'digits'; length: number | null; fixed: boolean } | { type: 'date' } | { type: 'time' } | { type: 'textarea' };
 export type FieldValue = string | boolean;
+/** How a marker is written: {{MarkdownAI…}} or {{MarkdownUI…}} */
+export type MarkerFamily = 'AI' | 'UI';
 
 export type FieldMarker = {
     index: number;
     kind: FieldKind;
+    /** Written {{MarkdownAI…}} or {{MarkdownUI…}}; a saved value keeps it */
+    family: MarkerFamily;
     /** true: the Confirm version (one time); false: can be changed any number of times */
     confirm: boolean;
     start: number;
@@ -79,9 +86,9 @@ export type FieldMarker = {
     lastInGroup?: boolean;
 };
 
-const MARKER = /\{\{\s*MarkdownAI(input|check|radio|slider|button|img|skill|secret)(Confirm)?(?:\s*:\s*([^\s{}=]+))?(?:\s*=((?:(?!\}\})[^\r\n])*?))?\s*\}\}/g;
-// A select block: the opening marker, list items one per line, the closing marker of the same version
-const SELECT = /\{\{\s*MarkdownAIselect(Confirm)?\s*\}\}[ \t]*\r?\n((?:[ \t]*[-*+][ \t]+[^\r\n]*\r?\n)+)[ \t]*\{\{\s*\/MarkdownAIselect\1\s*\}\}/g;
+const MARKER = /\{\{\s*Markdown(AI|UI)(input|check|radio|slider|button|img|skill|secret)(Confirm)?(?:\s*:\s*([^\s{}=]+))?(?:\s*=((?:(?!\}\})[^\r\n])*?))?\s*\}\}/g;
+// A select block: the opening marker, list items one per line, the closing marker of the same version (of either family)
+const SELECT = /\{\{\s*Markdown(AI|UI)select(Confirm)?\s*\}\}[ \t]*\r?\n((?:[ \t]*[-*+][ \t]+[^\r\n]*\r?\n)+)[ \t]*\{\{\s*\/Markdown(?:AI|UI)select\2\s*\}\}/g;
 const SELECT_ITEM = /^([ \t]*[-*+][ \t]+)(.*?)(?:[ \t]*=[ \t]*x)?[ \t]*$/;
 const EMAIL = /^[A-Za-z0-9._+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+$/;
 const SENT_AT = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2} \(UTC[+-]\d{2}:\d{2}\)$/;
@@ -89,7 +96,7 @@ const SENT_AT = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2} \(UTC[+-]\d{2}:\d{2}\)$/;
 const IMG_URL = /^https?:\/\/[^\s()<>{}|"'\\]+$/;
 const CODE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g;
 // A calc marker: `=` keeps the formula of the changeable version (or the one a Confirm version starts with), `:` the formula of a confirmed one (it may hold = < >)
-const CALC = /\{\{\s*MarkdownAIcalc(Confirm)?(?:\s*([:=])\s*([^\s{}|]*))?\s*\}\}/g;
+const CALC = /\{\{\s*Markdown(AI|UI)calc(Confirm)?(?:\s*([:=])\s*([^\s{}|]*))?\s*\}\}/g;
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SKILL_PROMPT = /^\s*"([^"]+)"\s*$/;
 // `$NAME=` right before a secret field: the name its value is kept under
@@ -97,7 +104,7 @@ const SECRET_LABEL = /\$([A-Za-z_][A-Za-z0-9_]{0,63})[ \t]*=[ \t]*$/;
 // `ret = ` right before a skill button: the JavaScript variable its value goes to
 const SKILL_VARIABLE = /(?:^|[^A-Za-z0-9_$])([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*$/;
 
-export type CalcMarker = { start: number; end: number; formula: string; field: boolean };
+export type CalcMarker = { start: number; end: number; formula: string; field: boolean; family: MarkerFamily; confirm: boolean };
 
 /**
  * Every calc marker outside code: the changeable ones and {{MarkdownAIcalcConfirm}} / {{MarkdownAIcalcConfirm=…}} are fields (field: true; formula '' when none),
@@ -109,14 +116,14 @@ export function scanCalcMarkers(markdown: string): CalcMarker[] {
     markdown.split(CODE).forEach((part, i) => {
         if (i % 2 === 0) {
             for (const m of part.matchAll(CALC)) {
-                const confirm = !!m[1];
-                const sep = m[2];
-                const formula = m[3] ?? '';
+                const family = m[1] as MarkerFamily;
+                const confirm = !!m[2];
+                const sep = m[3];
+                const formula = m[4] ?? '';
                 const start = offset + m.index!;
                 const end = start + m[0].length;
-                if (!confirm && sep !== ':') out.push({ start, end, formula, field: true });
-                else if (confirm && sep !== ':') out.push({ start, end, formula, field: true });
-                else if (confirm && sep === ':' && formula) out.push({ start, end, formula, field: false });
+                if (sep !== ':') out.push({ start, end, formula, field: true, family, confirm });
+                else if (confirm && formula) out.push({ start, end, formula, field: false, family, confirm });
             }
         }
         offset += part.length;
@@ -145,7 +152,7 @@ export function scanFields(markdown: string): FieldMarker[] {
             const blocks: [number, number][] = [];
             for (const m of part.matchAll(SELECT)) {
                 const start = offset + m.index!;
-                const lines = m[2].split(/\r?\n/).filter((l) => l.trim());
+                const lines = m[3].split(/\r?\n/).filter((l) => l.trim());
                 const options: string[] = [];
                 let selected = -1;
                 lines.forEach((l, n) => {
@@ -153,13 +160,14 @@ export function scanFields(markdown: string): FieldMarker[] {
                     if (selected < 0 && /=[ \t]*x[ \t]*$/.test(l)) selected = n;
                 });
                 blocks.push([m.index!, m.index! + m[0].length]);
-                fields.push({ index: -1, kind: 'select', confirm: !!m[1], start, end: start + m[0].length, line: markdown.slice(0, start).split('\n').length - 1, raw: m[0], checked: false, options, selected });
+                fields.push({ index: -1, kind: 'select', family: m[1] as MarkerFamily, confirm: !!m[2], start, end: start + m[0].length, line: markdown.slice(0, start).split('\n').length - 1, raw: m[0], checked: false, options, selected });
             }
             for (const m of part.matchAll(MARKER)) {
-                const kind = m[1] as FieldKind;
-                const confirm = !!m[2];
-                const arg = m[3];
-                const saved = m[4];
+                const family = m[1] as MarkerFamily;
+                const kind = m[2] as FieldKind;
+                const confirm = !!m[3];
+                const arg = m[4];
+                const saved = m[5];
                 // A Confirm check / radio / button / skill has no value; a Confirm input, img or slider starts at its `=`
                 if (confirm && saved !== undefined && kind !== 'slider' && kind !== 'input' && kind !== 'img') continue;
                 if (blocks.some(([a, b]) => m.index! >= a && m.index! < b)) continue;
@@ -167,6 +175,7 @@ export function scanFields(markdown: string): FieldMarker[] {
                 const field: FieldMarker & { saved?: string } = {
                     index: -1,
                     kind,
+                    family,
                     confirm,
                     start,
                     end: start + m[0].length,
@@ -232,9 +241,8 @@ export function scanFields(markdown: string): FieldMarker[] {
     });
     for (const c of scanCalcMarkers(markdown)) {
         if (!c.field) continue;
-        const confirm = /^\{\{\s*MarkdownAIcalcConfirm/.test(markdown.slice(c.start, c.end));
         if (fields.some((f) => f.kind === 'select' && c.start >= f.start && c.start < f.end)) continue;
-        const field: FieldMarker = { index: -1, kind: 'calc', confirm, start: c.start, end: c.end, line: markdown.slice(0, c.start).split('\n').length - 1, raw: markdown.slice(c.start, c.end), checked: false };
+        const field: FieldMarker = { index: -1, kind: 'calc', family: c.family, confirm: c.confirm, start: c.start, end: c.end, line: markdown.slice(0, c.start).split('\n').length - 1, raw: markdown.slice(c.start, c.end), checked: false };
         field.value = c.formula;
         fields.push(field);
     }
@@ -361,7 +369,7 @@ function inputToSaved(spec: InputSpec, value: string): string {
 }
 
 function changeableMarker(field: FieldMarker, saved: string | null): string {
-    const name = `MarkdownAI${field.kind}`;
+    const name = `Markdown${field.family}${field.kind}`;
     if (field.kind === 'slider') return `{{${name}:${field.range!.min},${field.range!.max}=${saved}}}`;
     if (field.kind === 'img' || field.kind === 'calc') return saved ? `{{${name}=${saved}}}` : `{{${name}}}`;
     if (field.kind === 'input') {
@@ -420,7 +428,7 @@ export function setFieldInMarkdown(markdown: string, index: number, value: Field
         // Emptying a changeable formula removes it; Confirm keeps the formula after `:`, where it can no longer be changed
         if (!target.confirm && value === '') replacements.set(index, changeableMarker(target, null));
         else if (validateFormula(value)) return null;
-        else replacements.set(index, target.confirm ? `{{MarkdownAIcalcConfirm:${value}}}` : changeableMarker(target, value));
+        else replacements.set(index, target.confirm ? `{{Markdown${target.family}calcConfirm:${value}}}` : changeableMarker(target, value));
     } else if (target.kind === 'input') {
         if (typeof value !== 'string') return null;
         // Emptying a changeable input clears its saved value

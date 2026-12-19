@@ -21,68 +21,68 @@ db_mode: template
 
 # Staff List
 
-Name: {{MarkdownAIinput}}
+Name: {{MarkdownUIinput}}
 
-Joined: {{MarkdownAIinput:date}}
+Joined: {{MarkdownUIinput:date}}
 
-Department: {{MarkdownAIselect}}
+Department: {{MarkdownUIselect}}
 - Sales
 - Development
 - Support
-{{/MarkdownAIselect}}
+{{/MarkdownUIselect}}
 
-Remote work: {{MarkdownAIcheck}}
+Remote work: {{MarkdownUIcheck}}
 
-Plan: {{MarkdownAIradio}} Basic
-{{MarkdownAIradio}} Standard
-{{MarkdownAIradio}} Pro
+Plan: {{MarkdownUIradio}} Basic
+{{MarkdownUIradio}} Standard
+{{MarkdownUIradio}} Pro
 
-Score: {{MarkdownAIslider:0,100}}
+Score: {{MarkdownUIslider:0,100}}
 
-Note: {{MarkdownAIinput:textarea}}
+Note: {{MarkdownUIinput:textarea}}
 
 ***
 
 # Yamada Taro
 
-{{MarkdownAIinput=Yamada Taro}}
+{{MarkdownUIinput=Yamada Taro}}
 
-{{MarkdownAIinput:date=2024/04/01}}
+{{MarkdownUIinput:date=2024/04/01}}
 
-{{MarkdownAIselect}}
+{{MarkdownUIselect}}
 - Sales=x
 - Development
 - Support
-{{/MarkdownAIselect}}
+{{/MarkdownUIselect}}
 
-{{MarkdownAIcheck=x}}
+{{MarkdownUIcheck=x}}
 
-{{MarkdownAIradio}}
+{{MarkdownUIradio}}
 
-{{MarkdownAIradio=x}}
+{{MarkdownUIradio=x}}
 
-{{MarkdownAIradio}}
+{{MarkdownUIradio}}
 
-{{MarkdownAIslider:0,100=72}}
+{{MarkdownUIslider:0,100=72}}
 
-{{MarkdownAIinput:textarea=Team leader}}
+{{MarkdownUIinput:textarea=Team leader}}
 ```
 
 - 2ページ目からは、1ページ目と**同じ種類の入力欄を同じ順番で**、値付きで書きます。見出しなどの文章は自由です。
 - 値は種類ごと・順番で1ページ目の項目に対応します。書かなかった項目は空のままです。
 - 1ページ目はテンプレートの定義なので、データとして消せません。
 
-#### 計算（`{{MarkdownAIcalc}}`）— DB 全体が1つの表
+#### 計算（`{{MarkdownUIcalc}}`）— DB 全体が1つの表
 テンプレート DB は、**1ページが1レコード（Excel の1行）、全ページで1つの表**です。1ページを1つの表としては扱いません。
 
 - 行＝ページ：1行目が1ページ目（テンプレート）、2行目が2ページ目、…
 - 列＝項目：ページの1つ目の項目が A、2つ目が B、…（1ページ目の項目の順番）
-- `{{MarkdownAIcalc=B2*C2}}` は2ページ目の B と C。ページをまたいで計算できます。
-- **全ページの合計は `{{MarkdownAIcalc=SUM(D:D)}}`**（`D:D` は D 列すべて＝全ページ）。どのページでも同じ合計になり、ページを足しても全部入ります。合計を置く項目そのものの列は入れません（自分を参照して `#CYCLE!`）。
-- 1ページ目に `{{MarkdownAIcalc=B1*C1}}` と書くと、新しいページにはその行にずらした式（3ページ目なら `B3*C3`）が入ります。`$` を付けた行（`$C$2`、`C$2`）はずらしません（Excel の絶対参照と同じ）。
+- `{{MarkdownUIcalc=B2*C2}}` は2ページ目の B と C。ページをまたいで計算できます。
+- **全ページの合計は `{{MarkdownUIcalc=SUM(D:D)}}`**（`D:D` は D 列すべて＝全ページ）。どのページでも同じ合計になり、ページを足しても全部入ります。合計を置く項目そのものの列は入れません（自分を参照して `#CYCLE!`）。
+- 1ページ目に `{{MarkdownUIcalc=B1*C1}}` と書くと、新しいページにはその行にずらした式（3ページ目なら `B3*C3`）が入ります。`$` を付けた行（`$C$2`、`C$2`）はずらしません（Excel の絶対参照と同じ）。
 - ページを途中に追加・削除すると、Excel の行の挿入・削除と同じように式の行番号が付け直されます。消したページを指すセルは `#REF!` になります。
 - 計算に使う値は、input の値と calc の結果です。それ以外の項目は空として扱います。
-- 別の Card・Book の表から値を引くときは `XLOOKUP(A2,"URL",1,A2:A100,B2:B100)`（書き方は `verify-ui` Skill の `MarkdownAIcalc`）。テンプレート DB を URL で指すときは、表の番号は 1（全ページの表）です。
+- 別の Card・Book の表から値を引くときは `XLOOKUP(A2,"URL",1,A2:A100,B2:B100)`（書き方は `verify-ui` Skill の `MarkdownUIcalc`）。テンプレート DB を URL で指すときは、表の番号は 1（全ページの表）です。
 
 ### 2. フリーレイアウト（`db_mode` なし）— ページごとに自由
 各ページが自由な Markdown です。入力欄を置いてもよく、ページごとに違ってかまいません。
@@ -91,19 +91,19 @@ Note: {{MarkdownAIinput:textarea}}
 
 | 書き方 | 内容 | 値の例 |
 |---|---|---|
-| `{{MarkdownAIinput}}` | 1行のテキスト | `{{MarkdownAIinput=Taro}}` |
-| `{{MarkdownAIinput:xxxx}}` / `:XXXX` / `:nnnn` / `:NNNN` | 4文字まで / ちょうど4文字 / 数字4桁まで / ちょうど4桁 | `{{MarkdownAIinput:nnnn=1234}}` |
-| `{{MarkdownAIinput:date}}` | 日付 | `{{MarkdownAIinput:date=2026/10/21}}` |
-| `{{MarkdownAIinput:time}}` | 時刻 | `{{MarkdownAIinput:time=09:30}}` |
-| `{{MarkdownAIinput:textarea}}` | 複数行のテキスト | `{{MarkdownAIinput:textarea=Memo}}` |
-| `{{MarkdownAIcheck}}` | チェックボックス | `{{MarkdownAIcheck=x}}`（オン） |
-| `{{MarkdownAIradio}}` | ラジオボタン。続けて書いた行が1グループ | 選んだものに `=x` |
-| `{{MarkdownAIslider:0,100}}` | 最小〜最大の整数 | `{{MarkdownAIslider:0,100=72}}` |
-| `{{MarkdownAIselect}}` … `{{/MarkdownAIselect}}` | 中に Markdown のリストを書く選択肢 | 選んだ項目の末尾に `=x` |
+| `{{MarkdownUIinput}}` | 1行のテキスト | `{{MarkdownUIinput=Taro}}` |
+| `{{MarkdownUIinput:xxxx}}` / `:XXXX` / `:nnnn` / `:NNNN` | 4文字まで / ちょうど4文字 / 数字4桁まで / ちょうど4桁 | `{{MarkdownUIinput:nnnn=1234}}` |
+| `{{MarkdownUIinput:date}}` | 日付 | `{{MarkdownUIinput:date=2026/10/21}}` |
+| `{{MarkdownUIinput:time}}` | 時刻 | `{{MarkdownUIinput:time=09:30}}` |
+| `{{MarkdownUIinput:textarea}}` | 複数行のテキスト | `{{MarkdownUIinput:textarea=Memo}}` |
+| `{{MarkdownUIcheck}}` | チェックボックス | `{{MarkdownUIcheck=x}}`（オン） |
+| `{{MarkdownUIradio}}` | ラジオボタン。続けて書いた行が1グループ | 選んだものに `=x` |
+| `{{MarkdownUIslider:0,100}}` | 最小〜最大の整数 | `{{MarkdownUIslider:0,100=72}}` |
+| `{{MarkdownUIselect}}` … `{{/MarkdownUIselect}}` | 中に Markdown のリストを書く選択肢 | 選んだ項目の末尾に `=x` |
 
 - 入力欄はユーザーが何度でも書き換えられ、値は Book に保存されます。
-- `Confirm` の付いた入力欄（`{{MarkdownAIinputConfirm}}` など）は、一度確定すると変えられません。DB の項目には使いません。
-- ` ``` ` のコードブロックや `` ` `` の中に書いた `{{MarkdownAI…}}` は入力欄になりません。
+- `Confirm` の付いた入力欄（`{{MarkdownUIinputConfirm}}` など）は、一度確定すると変えられません。DB の項目には使いません。
+- ` ``` ` のコードブロックや `` ` `` の中に書いた `{{MarkdownUI…}}` は入力欄になりません。
 
 ## 気をつけること
 

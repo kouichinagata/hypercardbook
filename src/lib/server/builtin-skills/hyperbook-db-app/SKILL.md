@@ -17,16 +17,16 @@ description: "HyperBook DB を共有データベースとして読み書きす�
 | 1件 | `GET ?action=get&page=3` | なし | `{ page, markdown }` |
 | 検索 | `GET ?action=search&keyword=Yamada` | なし | `{ results: [{ page, markdown }] }`（大文字小文字を区別しない） |
 | 更新 | `PATCH ?action=update&page=3` | ページ（テンプレートなら値付きの入力欄） | `{ ok, pages, version }` |
-| 1項目 | `PATCH ?action=update&page=3&input(2)` | `{{MarkdownAIinput=Sales}}` | `{ ok, pages, version }` |
+| 1項目 | `PATCH ?action=update&page=3&input(2)` | `{{MarkdownUIinput=Sales}}` | `{ ok, pages, version }` |
 | 削除 | `DELETE ?action=delete&page=3` | なし | `{ ok, pages, version }` |
 
 - ページ番号は 1 から。テンプレートの1ページ目は項目の定義で、消せません。
-- 1項目の指定は「種類(順番)」：`input(1)`、`input:date(1)`、`input:textarea(1)`、`check(1)`、`radio(2)`、`select(1)`、`slider:0,100(1)`、`calc(1)`（計算式。値は式そのもの：`{{MarkdownAIcalc=B2*C2}}`）。
+- 1項目の指定は「種類(順番)」：`input(1)`、`input:date(1)`、`input:textarea(1)`、`check(1)`、`radio(2)`、`select(1)`、`slider:0,100(1)`、`calc(1)`（計算式。値は式そのもの：`{{MarkdownUIcalc=B2*C2}}`）。
 - テンプレートに送る本文は、1ページ目と同じ種類の入力欄を同じ順番で、値付きで書きます。書かなかった項目は変わりません。
 - 失敗すると `{ error }` と HTTP ステータスが返ります。必ず表示します。1分に120回までです（超えると 429）。
 
 ### JavaScript で `{{` を書くとき
-Card の本文に `{{MarkdownAI…}}` と書くと入力欄に変わってしまうので、JavaScript の中では `'{' + '{MarkdownAIinput=' + name + '}}'` のように分けて書きます。
+Card の本文に `{{MarkdownUI…}}` と書くと入力欄に変わってしまうので、JavaScript の中では `'{' + '{MarkdownUIinput=' + name + '}}'` のように分けて書きます。
 
 ## DB の項目に合わせる（テンプレート DB）
 
@@ -37,9 +37,9 @@ Card の本文に `{{MarkdownAI…}}` と書くと入力欄に変わってしま
 3. 値に `}}` や改行（`input:textarea` 以外）を入れないよう、送る前に取り除きます。
 
 ```js
-// 1つの項目: dbField('input', 'Taro') → {{MarkdownAIinput=Taro}}、dbField('slider:1,5', 4) → {{MarkdownAIslider:1,5=4}}
+// 1つの項目: dbField('input', 'Taro') → {{MarkdownUIinput=Taro}}、dbField('slider:1,5', 4) → {{MarkdownUIslider:1,5=4}}
 function dbField(key, value) {
-  return '{' + '{MarkdownAI' + key + '=' + value + '}}';
+  return '{' + '{MarkdownUI' + key + '=' + value + '}}';
 }
 // 追加・更新の本文: 1ページ目と同じ順番で並べる
 // dbBody([['input', title], ['input', author], ['input:date', '2026/11/29'], ['slider:1,5', 4], ['input:textarea', memo]])
@@ -49,7 +49,7 @@ function dbBody(items) {
 // ページの値を順番に読む: [{ key: 'input', value: 'Taro' }, { key: 'input:date', value: '2026/10/05' }, …]
 // check と radio は選ばれているとき value が 'x'
 function dbValues(markdown) {
-  const re = new RegExp('\\{\\{\\s*MarkdownAI(input|check|radio|slider)(?::([^\\s{}=]+))?(?:\\s*=([^}\\n]*))?\\s*\\}\\}', 'g');
+  const re = new RegExp('\\{\\{\\s*Markdown(?:AI|UI)(input|check|radio|slider)(?::([^\\s{}=]+))?(?:\\s*=([^}\\n]*))?\\s*\\}\\}', 'g');
   const out = [];
   let m;
   while ((m = re.exec(markdown)) !== null) out.push({ key: m[2] ? m[1] + ':' + m[2] : m[1], value: (m[3] || '').trim() });
@@ -57,7 +57,7 @@ function dbValues(markdown) {
 }
 ```
 
-`select` は、`{{MarkdownAIselect}}` の後のリストで末尾に `=x` が付いた項目が選ばれた値です。送るときは、1ページ目と同じリストを書き、選ぶ項目の末尾に `=x` を付けます。
+`select` は、`{{MarkdownUIselect}}` の後のリストで末尾に `=x` が付いた項目が選ばれた値です。送るときは、1ページ目と同じリストを書き、選ぶ項目の末尾に `=x` を付けます。
 
 ## 誰が呼べるか
 

@@ -61,9 +61,9 @@ function pageIndexes(s: Split, template: boolean): number[] {
     return blank(s.raw[s.raw.length - 1]) ? all.slice(0, -1) : all;
 }
 
-const argOf = (raw: string) => raw.match(/^\{\{\s*MarkdownAI[a-z]+(?:Confirm)?\s*:\s*([^\s{}=]+)/)?.[1];
+const argOf = (raw: string) => raw.match(/^\{\{\s*Markdown(?:AI|UI)[a-z]+(?:Confirm)?\s*:\s*([^\s{}=]+)/)?.[1];
 
-/** Fields are matched by kind and input format: input / input:date / input:XXX / check / radio / slider:0,100 / select / img / calc. A button (Mailto, page, skill) keeps nothing. */
+/** Fields are matched by kind and input format (a MarkdownAI… and a MarkdownUI… field match for now): input / input:date / input:XXX / check / radio / slider:0,100 / select / img / calc. A button (Mailto, page, skill) keeps nothing. */
 export function fieldKey(f: FieldMarker): string | null {
     if (f.confirm || f.kind === 'button' || f.kind === 'skill' || f.kind === 'secret') return null;
     if (f.kind === 'input') {
@@ -74,16 +74,17 @@ export function fieldKey(f: FieldMarker): string | null {
     return f.kind;
 }
 
-/** A field as defined, without a value */
+/** A field as defined, without a value, written in the same family as page 1's */
 function bareMarker(f: FieldMarker): string {
+    const name = `Markdown${f.family}`;
     if (f.kind === 'select') return f.raw.replace(/[ \t]*=[ \t]*x[ \t]*(?=\r?$)/gm, '');
-    if (f.kind === 'slider') return `{{MarkdownAIslider:${f.range!.min},${f.range!.max}}}`;
+    if (f.kind === 'slider') return `{{${name}slider:${f.range!.min},${f.range!.max}}}`;
     if (f.kind === 'button' || f.kind === 'skill' || f.kind === 'secret') return f.raw;
     // A formula is part of the definition: every page starts with page 1's formula
-    if (f.kind === 'calc') return f.value ? `{{MarkdownAIcalc=${f.value}}}` : '{{MarkdownAIcalc}}';
+    if (f.kind === 'calc') return f.value ? `{{${name}calc=${f.value}}}` : `{{${name}calc}}`;
     const arg = argOf(f.raw);
-    if (f.kind === 'input') return arg ? `{{MarkdownAIinput:${arg}}}` : '{{MarkdownAIinput}}';
-    return `{{MarkdownAI${f.kind}${arg === 'x' ? ':x' : ''}}}`;
+    if (f.kind === 'input') return arg ? `{{${name}input:${arg}}}` : `{{${name}input}}`;
+    return `{{${name}${f.kind}${arg === 'x' ? ':x' : ''}}}`;
 }
 
 // ---- Calc in a template: a cell is a page's field, as in a spreadsheet (row = page, column = field) ----

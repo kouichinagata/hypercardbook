@@ -83,7 +83,7 @@ function systemFor(skill: StoredSkill, available: StoredSkill[], variable: strin
         ? `- The document is a program (Markdown with HTML and JavaScript) and its data. It gets your answer as the JavaScript variable \`${variable}\`: produce exactly the data the program needs, in the form it needs.
 - Finish by calling ${RETURN_RESULT} once: \`value\` for \`${variable}\` (text; structured data as JSON text), and \`markdown\` (the updated full document) only if the document itself must change.`
         : `- The document is a program (Markdown with HTML and JavaScript) and its data. Your answer replaces the whole document.
-- Finish by calling ${RETURN_RESULT} once with \`markdown\`: the updated FULL Markdown of the document. Keep everything you were not asked to change exactly as it is (frontmatter, scripts, styles, MarkdownAI markers such as {{MarkdownAIinput=…}}, every page).`;
+- Finish by calling ${RETURN_RESULT} once with \`markdown\`: the updated FULL Markdown of the document. Keep everything you were not asked to change exactly as it is (frontmatter, scripts, styles, MarkdownUI / MarkdownAI markers such as {{MarkdownUIinput=…}} or {{MarkdownAIinput=…}}, each written as it is, every page).`;
     return `You run a Skill for a button in a HyperCardBook Card or Book. The user pressed the button; its prompt and the whole document are below.
 - Follow the skill instructions in the <skill> block for the prompt.
 - If the skill lists files (references/..., assets/...), call read_skill_file only for the files you need.

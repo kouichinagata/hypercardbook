@@ -62,7 +62,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
         if (userError || !data.user) throw error(503, 'Could not confirm your plan.');
         if (!isPaidPlan(effectivePlanFromUser(data.user))) throw error(403, 'Contract issuance requires Standard or above.');
         if (documentKind(row.markdown_content) !== 'card') throw error(400, 'Only HyperCards can be used.');
-        if (!signSlotKinds(row.markdown_content).length) throw error(400, 'This card has no MarkdownAIverifyConfirm fields.');
+        if (!signSlotKinds(row.markdown_content).length) throw error(400, 'This card has no MarkdownUIverifyConfirm or MarkdownAIverifyConfirm fields.');
         // The template is never sent: the sender's own contract is made from it, and that is what the recipient signs
         if (row.markdown_content.length > 1_000_000) throw error(413, '資料の本文は100万文字以内にしてください。');
         if (isContract(row.markdown_content)) return json({ ok: true, document: { id: row.id, title: row.title, kind: 'card', source: row.markdown_content, isPublic: false } });

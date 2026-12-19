@@ -13,7 +13,7 @@ For engineers and AI assistants that write Cards, Books and MiniApps on HyperCar
 
 | Part | What it is for |
 |---|---|
-| 1. **MarkdownAIUI** | Fields in Markdown. People update the Markdown file from the screen, without JavaScript |
+| 1. **MarkdownUI** | Fields in Markdown. People update the Markdown file from the screen, without JavaScript |
 | 2. **MarkdownAIVerify** | Fields plus signatures: contracts and certificates |
 | 3. **MiniApp** | An app in a PapeRobo chat. It exchanges information with the other people through the chat and its AI |
 | 4. **Database** | **HyperBook DB**: a card-type database used on screen. **MarkdownAI DB**: the same data for programs, over HTTP. **Secret DB**: a safe place for API keys |
@@ -58,63 +58,65 @@ play_mode: card
 | `db_mode` | `template`: see Templates and HyperBook DB |
 | `secret`, `skill`, `hosts` | See Secret DB |
 
-## 1. MarkdownAIUI
+## 1. MarkdownUI
 
 Write a variable in the Markdown and it becomes a field. What people enter is saved in the Markdown itself, after `=`. A variable inside a code block or inline code is shown as text.
 
 The samples on this page work. Nothing is saved: reload the page to reset them.
 
+Write the variables as `{{MarkdownUI…}}`, as below. The older `{{MarkdownAI…}}` form (`{{MarkdownAIinput}}`, `{{MarkdownAIverifyConfirm}}`, …) still works the same today, but those documents are to move to the MarkdownAI server; `{{MarkdownUI…}}` documents stay here. A value is saved in the form the variable was written in.
+
 | Name | Sample | Syntax | Description |
 |---|---|---|---|
-| input | {{MarkdownAIinput=Taro}} | `{{MarkdownAIinput}}` | One line of text |
-| input, length | {{MarkdownAIinput:xxxx=abcd}} | `{{MarkdownAIinput:xxxx}}` `{{MarkdownAIinput:XXXX}}` | Up to 4 / exactly 4 characters |
-| input, digits | {{MarkdownAIinput:nnnn=1234}} | `{{MarkdownAIinput:nnnn}}` `{{MarkdownAIinput:NNNN}}` | Up to 4 / exactly 4 digits |
-| input, date | {{MarkdownAIinput:date=2026/12/16}} | `{{MarkdownAIinput:date}}` | Date |
-| input, time | {{MarkdownAIinput:time=09:30}} | `{{MarkdownAIinput:time}}` | Time |
-| input, textarea | {{MarkdownAIinput:textarea=Hello}} | `{{MarkdownAIinput:textarea}}` | Several lines |
-| check | {{MarkdownAIcheck=x}} | `{{MarkdownAIcheck}}` | Check box; `=x` when checked |
-| radio | See below | `{{MarkdownAIradio}}` | Radio button; consecutive lines form one group |
-| slider | {{MarkdownAIslider:0,100=50}} | `{{MarkdownAIslider:0,100}}` | A whole number from min to max |
-| select | See below | `{{MarkdownAIselect}}` list `{{/MarkdownAIselect}}` | A choice from a Markdown list |
-| img | {{MarkdownAIimg}} | `{{MarkdownAIimg}}` | An image by URL. The image is not uploaded |
-| mail button | | `{{MarkdownAIbutton:mailto:office@example.com}}` | Opens the mail app with the document as the body |
-| calc | {{MarkdownAIcalc=1+2}} | `{{MarkdownAIcalc=B2*C2}}` | A formula in a table |
-| skill button | | `{{MarkdownAIskill:name="prompt"}}` | Runs a Skill with AI on the document |
+| input | {{MarkdownUIinput=Taro}} | `{{MarkdownUIinput}}` | One line of text |
+| input, length | {{MarkdownUIinput:xxxx=abcd}} | `{{MarkdownUIinput:xxxx}}` `{{MarkdownUIinput:XXXX}}` | Up to 4 / exactly 4 characters |
+| input, digits | {{MarkdownUIinput:nnnn=1234}} | `{{MarkdownUIinput:nnnn}}` `{{MarkdownUIinput:NNNN}}` | Up to 4 / exactly 4 digits |
+| input, date | {{MarkdownUIinput:date=2026/12/16}} | `{{MarkdownUIinput:date}}` | Date |
+| input, time | {{MarkdownUIinput:time=09:30}} | `{{MarkdownUIinput:time}}` | Time |
+| input, textarea | {{MarkdownUIinput:textarea=Hello}} | `{{MarkdownUIinput:textarea}}` | Several lines |
+| check | {{MarkdownUIcheck=x}} | `{{MarkdownUIcheck}}` | Check box; `=x` when checked |
+| radio | See below | `{{MarkdownUIradio}}` | Radio button; consecutive lines form one group |
+| slider | {{MarkdownUIslider:0,100=50}} | `{{MarkdownUIslider:0,100}}` | A whole number from min to max |
+| select | See below | `{{MarkdownUIselect}}` list `{{/MarkdownUIselect}}` | A choice from a Markdown list |
+| img | {{MarkdownUIimg}} | `{{MarkdownUIimg}}` | An image by URL. The image is not uploaded |
+| mail button | | `{{MarkdownUIbutton:mailto:office@example.com}}` | Opens the mail app with the document as the body |
+| calc | {{MarkdownUIcalc=1+2}} | `{{MarkdownUIcalc=B2*C2}}` | A formula in a table |
+| skill button | | `{{MarkdownUIskill:name="prompt"}}` | Runs a Skill with AI on the document |
 
 Sample of radio:
-{{MarkdownAIradio=x}} Morning
-{{MarkdownAIradio}} Afternoon
+{{MarkdownUIradio=x}} Morning
+{{MarkdownUIradio}} Afternoon
 
-Sample of select: {{MarkdownAIselect}}
+Sample of select: {{MarkdownUIselect}}
 - Morning=x
 - Afternoon
-{{/MarkdownAIselect}}
+{{/MarkdownUIselect}}
 
 ### Values
 
 ```markdown
-Name: {{MarkdownAIinput=Taro}}
+Name: {{MarkdownUIinput=Taro}}
 
-Date: {{MarkdownAIinput:date=2026/12/16}}
+Date: {{MarkdownUIinput:date=2026/12/16}}
 
-Lunch: {{MarkdownAIcheck=x}}
+Lunch: {{MarkdownUIcheck=x}}
 
-{{MarkdownAIradio=x}} Morning
-{{MarkdownAIradio}} Afternoon
+{{MarkdownUIradio=x}} Morning
+{{MarkdownUIradio}} Afternoon
 
-Score: {{MarkdownAIslider:1,5=4}}
+Score: {{MarkdownUIslider:1,5=4}}
 
-Session: {{MarkdownAIselect}}
+Session: {{MarkdownUIselect}}
 - Morning=x
 - Afternoon
-{{/MarkdownAIselect}}
+{{/MarkdownUIselect}}
 ```
 
 ### Confirm
 
-Add `Confirm` to the name and the value is fixed once it is confirmed: `{{MarkdownAIinputConfirm}}`. Use it for decisions, reports and check lists. It works with every variable above except the skill button.
+Add `Confirm` to the name and the value is fixed once it is confirmed: `{{MarkdownUIinputConfirm}}`. Use it for decisions, reports and check lists. It works with every variable above except the skill button.
 
-Sample: {{MarkdownAIinputConfirm=Taro}}
+Sample: {{MarkdownUIinputConfirm=Taro}}
 
 ### Who can change the values
 
@@ -141,7 +143,7 @@ The fields have no styles: they are the browser's own. Write your own CSS, or lo
 
 &lt;div class="markdown-verify">
 
-Name: {{MarkdownAIinput}}
+Name: {{MarkdownUIinput}}
 
 &lt;/div>
 ```
@@ -157,18 +159,18 @@ Cells are named as in Excel: the header row is row 1, the first column is A, and
 ```markdown
 | Item | Price | Count | Total |
 |---|---|---|---|
-| Pen | 120 | {{MarkdownAIinput:nnnn=3}} | {{MarkdownAIcalc=B2*C2}} |
-| Note | 200 | {{MarkdownAIinput:nnnn=2}} | {{MarkdownAIcalc=B3*C3}} |
-| Sum | | | {{MarkdownAIcalc=SUM(D2:D3)}} |
+| Pen | 120 | {{MarkdownUIinput:nnnn=3}} | {{MarkdownUIcalc=B2*C2}} |
+| Note | 200 | {{MarkdownUIinput:nnnn=2}} | {{MarkdownUIcalc=B3*C3}} |
+| Sum | | | {{MarkdownUIcalc=SUM(D2:D3)}} |
 ```
 
 Sample. Change a count and the totals follow:
 
 | Item | Price | Count | Total |
 |---|---|---|---|
-| Pen | 120 | {{MarkdownAIinput:nnnn=3}} | {{MarkdownAIcalc=B2*C2}} |
-| Note | 200 | {{MarkdownAIinput:nnnn=2}} | {{MarkdownAIcalc=B3*C3}} |
-| Sum | | | {{MarkdownAIcalc=SUM(D2:D3)}} |
+| Pen | 120 | {{MarkdownUIinput:nnnn=3}} | {{MarkdownUIcalc=B2*C2}} |
+| Note | 200 | {{MarkdownUIinput:nnnn=2}} | {{MarkdownUIcalc=B3*C3}} |
+| Sum | | | {{MarkdownUIcalc=SUM(D2:D3)}} |
 
 XLOOKUP finds a value in the same table, or in a table of another Card or Book:
 
@@ -193,7 +195,7 @@ The button runs the Skill of the person who presses it, who must be signed in. A
 Put a name before it and the Skill also hands a value to JavaScript:
 
 ```markdown
-ret = {{MarkdownAIskill:sales-summary="Return the monthly totals as JSON"}}
+ret = {{MarkdownUIskill:sales-summary="Return the monthly totals as JSON"}}
 ```
 
 ```js
@@ -206,7 +208,7 @@ After that the value is also in `MarkdownAI.vars.ret`. JSON arrives as an object
 
 ## 2. MarkdownAIVerify
 
-Add a signature to a document and it becomes a contract, a certificate or another document to sign. Every field of MarkdownAIUI can be used in it.
+Add a signature to a document and it becomes a contract, a certificate or another document to sign. Every field of MarkdownUI can be used in it.
 
 | Syntax | Who signs |
 |---|---|
@@ -216,7 +218,7 @@ Add a signature to a document and it becomes a contract, a certificate or anothe
 
 These can be signed again. With `Confirm`, as in `{{MarkdownAIverifyConfirm}}`, a signature is final. When the last one is signed, the document is complete.
 
-| | MarkdownAIUI | MarkdownAIVerify |
+| | MarkdownUI | MarkdownAIVerify |
 |---|---|---|
 | Values are saved in | The document itself, or a copy with `db_mode: template` | Always a copy: the document is a template |
 | Who can fill the copy | Everyone who has its link, signed in or not | Everyone who has its link, signed in or not |
@@ -281,21 +283,21 @@ title: Staff List
 play_mode: book
 db_mode: template
 ---
-Name: {{MarkdownAIinput}}
+Name: {{MarkdownUIinput}}
 
-Joined: {{MarkdownAIinput:date}}
+Joined: {{MarkdownUIinput:date}}
 
-{{MarkdownAIbutton:new}} {{MarkdownAIbutton:delete}}
+{{MarkdownUIbutton:new}} {{MarkdownUIbutton:delete}}
 
 ***
 
-{{MarkdownAIinput=Yamada Taro}}
+{{MarkdownUIinput=Yamada Taro}}
 
-{{MarkdownAIinput:date=2024/04/01}}
+{{MarkdownUIinput:date=2024/04/01}}
 ```
 
-- `{{MarkdownAIbutton:new}}` adds a page after the current one. `{{MarkdownAIbutton:delete}}` deletes the current page.
-- For calc, all pages are one table: page 2 is row 2, and the first field is column A. `{{MarkdownAIcalc=SUM(D:D)}}` is the total of every page.
+- `{{MarkdownUIbutton:new}}` adds a page after the current one. `{{MarkdownUIbutton:delete}}` deletes the current page.
+- For calc, all pages are one table: page 2 is row 2, and the first field is column A. `{{MarkdownUIcalc=SUM(D:D)}}` is the total of every page.
 - The template itself is never written. Open it once and use the copy. In PapeRobo, the person who posted the MiniApp in the chat gets a DB made from the template, and everyone who opens the MiniApp in that chat shares it.
 
 Without `db_mode`, a Book is a free-layout DB: each page is any Markdown, and the Book itself is written.
@@ -338,10 +340,10 @@ async function db(method, query, body) {
   return data;
 }
 // A value as a field. The two opening braces are split: otherwise the text becomes a field of this Card.
-const field = (kind, value) => '{' + '{MarkdownAI' + kind + '=' + value + '}}';
+const field = (kind, value) => '{' + '{MarkdownUI' + kind + '=' + value + '}}';
 // The values of a page, in order: [{ kind: 'input', value: 'Yamada Taro' }, { kind: 'input:date', value: '2024/04/01' }]
 function values(markdown) {
-  const marker = /\{\{MarkdownAI(input|check|radio|slider)(:[^\s{}=]+)?(?:=([^}]*))?\}\}/g;
+  const marker = /\{\{Markdown(?:AI|UI)(input|check|radio|slider)(:[^\s{}=]+)?(?:=([^}]*))?\}\}/g;
   return [...markdown.matchAll(marker)].map((m) => ({ kind: m[1] + (m[2] || ''), value: m[3] || '' }));
 }
 
@@ -358,8 +360,8 @@ For `select`, the chosen item is the line of the list that ends with `=x`.
 
 | Name | Syntax | Description |
 |---|---|---|
-| secret | `$API_KEY={{MarkdownAIsecret}}` | The owner can show, copy and change it |
-| secretConfirm | `$API_KEY={{MarkdownAIsecretConfirm}}` | Entered once, never shown again, used only by the Skill |
+| secret | `$API_KEY={{MarkdownUIsecret}}` | The owner can show, copy and change it |
+| secretConfirm | `$API_KEY={{MarkdownUIsecretConfirm}}` | Entered once, never shown again, used only by the Skill |
 
 ```markdown
 ---
@@ -370,7 +372,7 @@ secret: true
 skill: weather
 hosts: api.example.com
 ---
-$API_KEY={{MarkdownAIsecretConfirm}}
+$API_KEY={{MarkdownUIsecretConfirm}}
 ```
 
 `skill` is the only Skill that may use the values. `hosts` are the only hosts it may connect to, separated by commas. If the Skill or `hosts` changes, a `secretConfirm` value must be entered again. The program that uses the key is in part 5: A Skill as a server program.

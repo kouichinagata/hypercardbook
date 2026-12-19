@@ -6,6 +6,8 @@ description: "MarkdownAI Verify で、署名して確定する契約書・証明
 
 契約書も証明書も、同じ「契約書」の仕組み1つで作ります。証明書・同意書・クーポンなども、書類の文面が違うだけで扱いは同じです。
 
+署名欄は MarkdownAI Verify の `{{MarkdownAIverify…}}` で書きます（`{{MarkdownUIverify…}}` にはしない）。入力欄は、新しく作るときは `{{MarkdownUI…}}` と書きます。すでにある書類を直すときは、書かれている書き方のままにします。
+
 ## 仕組み
 
 1. Card で**テンプレート**を作ります（下の署名欄・入力欄を置いた Card）。
@@ -28,16 +30,16 @@ description: "MarkdownAI Verify で、署名して確定する契約書・証明
 
 | 書き方 | 確定した後 |
 |---|---|
-| `{{MarkdownAIinputConfirm}}`（`:date`、`:time`、`:textarea`、`:nnnn` なども使える） | 入力した文字 |
-| `{{MarkdownAIcheckConfirm}}` | ☑ / ☐ |
-| `{{MarkdownAIradioConfirm}}`（続けて書いた行が1グループ） | ◉（選んだもの）/ ○ |
-| `{{MarkdownAIsliderConfirm:1,10}}` | 数字 |
-| `{{MarkdownAIselectConfirm}}` + Markdown のリスト + `{{/MarkdownAIselectConfirm}}` | 選んだ項目 |
-| `{{MarkdownAIimgConfirm}}` | 入力した URL の画像（`![](https://…/photo.png)`）。確定されるのは URL だけで、URL の先の画像は確定後に変わることがあります |
-| `{{MarkdownAIcalcConfirm}}`（式の書き方は `verify-ui` Skill の `MarkdownAIcalc` と同じ） | `{{MarkdownAIcalcConfirm:B2*C2}}`：式はもう変えられず、結果が表示され、再計算は続きます |
-| `{{MarkdownAIbuttonConfirm:mailto:a@example.com}}` | 「Sent by email to … on …」 |
+| `{{MarkdownUIinputConfirm}}`（`:date`、`:time`、`:textarea`、`:nnnn` なども使える） | 入力した文字 |
+| `{{MarkdownUIcheckConfirm}}` | ☑ / ☐ |
+| `{{MarkdownUIradioConfirm}}`（続けて書いた行が1グループ） | ◉（選んだもの）/ ○ |
+| `{{MarkdownUIsliderConfirm:1,10}}` | 数字 |
+| `{{MarkdownUIselectConfirm}}` + Markdown のリスト + `{{/MarkdownUIselectConfirm}}` | 選んだ項目 |
+| `{{MarkdownUIimgConfirm}}` | 入力した URL の画像（`![](https://…/photo.png)`）。確定されるのは URL だけで、URL の先の画像は確定後に変わることがあります |
+| `{{MarkdownUIcalcConfirm}}`（式の書き方は `verify-ui` Skill の `MarkdownUIcalc` と同じ） | `{{MarkdownUIcalcConfirm:B2*C2}}`：式はもう変えられず、結果が表示され、再計算は続きます |
+| `{{MarkdownUIbuttonConfirm:mailto:a@example.com}}` | 「Sent by email to … on …」 |
 
-input・img・calc の Confirm 版は、`=` の後に初期値を書けます：`{{MarkdownAIinputConfirm=Taro}}`、`{{MarkdownAIinputConfirm:date=2026/12/06}}`、`{{MarkdownAIimgConfirm=https://…/photo.png}}`、`{{MarkdownAIcalcConfirm=B3*C3}}`。初期値が入った状態で表示されますが、Confirm を押すまでは確定しません（最後の署名の前に、すべて確定が必要です）。calc の初期値の式は、確定前から計算され、表の他のセルからも使えます。
+input・img・calc の Confirm 版は、`=` の後に初期値を書けます：`{{MarkdownUIinputConfirm=Taro}}`、`{{MarkdownUIinputConfirm:date=2026/12/06}}`、`{{MarkdownUIimgConfirm=https://…/photo.png}}`、`{{MarkdownUIcalcConfirm=B3*C3}}`。初期値が入った状態で表示されますが、Confirm を押すまでは確定しません（最後の署名の前に、すべて確定が必要です）。calc の初期値の式は、確定前から計算され、表の他のセルからも使えます。
 
 何度でも書き換えられる入力欄（`Confirm` なし）も混ぜられます。書き方は `verify-ui` Skill と同じです。
 
@@ -53,14 +55,14 @@ play_mode: card
 
 This agreement is made between the Provider and the Client.
 
-Client name: {{MarkdownAIinputConfirm}}
+Client name: {{MarkdownUIinputConfirm}}
 
-Start date: {{MarkdownAIinputConfirm:date}}
+Start date: {{MarkdownUIinputConfirm:date}}
 
-Plan: {{MarkdownAIradioConfirm}} Basic
-{{MarkdownAIradioConfirm}} Pro
+Plan: {{MarkdownUIradioConfirm}} Basic
+{{MarkdownUIradioConfirm}} Pro
 
-I agree to the terms above: {{MarkdownAIcheckConfirm}}
+I agree to the terms above: {{MarkdownUIcheckConfirm}}
 
 Provider: {{myMarkdownAIverifyConfirm}}
 
