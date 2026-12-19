@@ -31,15 +31,16 @@ export const load: PageServerLoad = async ({ params, locals, url, fetch, setHead
     // Check if the book ID matches a file in the 'samples' directory (sample books)
     const shareToken = url.searchParams.get('paperobo_share');
     if (shareToken) setHeaders({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
+    // Samples have names, never UUIDs: a UUID goes straight to the books table (no 404 for /samples/<uuid>.md)
     const sampleFilename = id.endsWith('.md') ? id : `${id}.md`;
-    const res = await fetch(`/samples/${sampleFilename}`);
+    const res = isBookUuid(id) ? null : await fetch(`/samples/${sampleFilename}`);
     
     if (shareToken) {
         const shared = await sharedDocument(shareToken, 'preview', id);
         markdownContent = shared.markdown_content;
         ownerId = shared.user_id;
         row = shared;
-    } else if (res.ok) {
+    } else if (res?.ok) {
         try {
             markdownContent = await res.text();
         } catch (err) {

@@ -29,15 +29,16 @@ export async function loadCardSource(
     const booksParam = url.searchParams.get('books');
     const shareToken = url.searchParams.get('paperobo_share');
 
-    // Check if the book ID matches a file in the 'samples' directory (sample books)
+    // Check if the book ID matches a file in the 'samples' directory (sample books).
+    // Samples have names, never UUIDs: a UUID goes straight to the books table (no 404 for /samples/<uuid>.md)
     const sampleFilename = id.endsWith('.md') ? id : `${id}.md`;
-    const res = await fetch(`/samples/${sampleFilename}`);
+    const res = UUID.test(id) ? null : await fetch(`/samples/${sampleFilename}`);
 
     if (shareToken) {
         const shared = await sharedDocument(shareToken, 'preview', id);
         return { markdownContent: shared.markdown_content, ownerId: shared.user_id, row: shared };
     }
-    if (res.ok) {
+    if (res?.ok) {
         try {
             return { markdownContent: await res.text(), ownerId: 'global', row: null };
         } catch (err) {

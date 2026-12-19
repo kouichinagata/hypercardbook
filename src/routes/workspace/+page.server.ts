@@ -2,6 +2,7 @@ import type { PageServerLoad } from './$types';
 import { error } from '@sveltejs/kit';
 import fs from 'fs';
 import path from 'path';
+import { isBookUuid } from '$lib/unlisted-mini-app';
 
 export const load: PageServerLoad = async ({ url, locals, fetch }) => {
     const bookId = url.searchParams.get('id');
@@ -17,10 +18,11 @@ export const load: PageServerLoad = async ({ url, locals, fetch }) => {
     }
 
     // 1. Check if the bookId corresponds to a static file in the 'samples' directory first
+    // Samples have names, never UUIDs: a UUID goes straight to the database (no 404 for /samples/<uuid>.md)
     const sampleFilename = bookId.endsWith('.md') ? bookId : `${bookId}.md`;
-    const res = await fetch(`/samples/${sampleFilename}`);
+    const res = isBookUuid(bookId) ? null : await fetch(`/samples/${sampleFilename}`);
 
-    if (res.ok) {
+    if (res?.ok) {
         try {
             const markdownContent = await res.text();
             return {
