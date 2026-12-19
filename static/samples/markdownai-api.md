@@ -16,7 +16,7 @@ For engineers and AI assistants that write Cards, Books and MiniApps on HyperCar
 | 1. **MarkdownUI** | Fields in Markdown. People update the Markdown file from the screen, without JavaScript |
 | 2. **MarkdownAIVerify** | Fields plus signatures: contracts and certificates |
 | 3. **MiniApp** | An app in a PapeRobo chat. It exchanges information with the other people through the chat and its AI |
-| 4. **Database** | **HyperBook DB**: a card-type database used on screen. **MarkdownAI DB**: the same data for programs, over HTTP. **Secret DB**: a safe place for API keys |
+| 4. **Database** | **HyperBook DB**: a card-type database used on screen. **HyperBook DB API**: the same data for programs, over HTTP. **Secret DB**: a safe place for API keys |
 | 5. **Component** | Dynamic pages with htmx instead of React, Cards as JS, CSS and Web Components. **Skills as server programs**: your JavaScript or Python runs on the server |
 
 ### One file, one program
@@ -128,7 +128,7 @@ The values are saved in the document itself.
 | Anyone with the link | Everyone who has the link |
 | Public | The owner, in the workspace |
 
-For data in a MiniApp, use MarkdownAI DB instead.
+For data in a MiniApp, use HyperBook DB API instead.
 
 ### Templates
 
@@ -261,7 +261,7 @@ paperobo.listen(async () => 'Votes so far: ' + votes);
 
 Error codes: `NOT_IN_PAPEROBO`, `PLAN_REQUIRED`, `INVALID_PROMPT`, `INVALID_TEXT`, `TIMEOUT`, `RATE_LIMITED`, or another code from PapeRobo.
 
-A MiniApp runs in a sandboxed frame without sign-in. `localStorage` may throw, so wrap it in `try`. Keep shared data in MarkdownAI DB.
+A MiniApp runs in a sandboxed frame without sign-in. `localStorage` may throw, so wrap it in `try`. Keep shared data in HyperBook DB API.
 
 ## 4. Database
 
@@ -270,7 +270,7 @@ A Book is a database, and one page is one record. The same Book is used in two w
 | Name | Used by | How |
 |---|---|---|
 | **HyperBook DB** | People | Open the Book. Each page is a card with fields |
-| **MarkdownAI DB** | Programs | HTTP requests to the Book |
+| **HyperBook DB API** | Programs | HTTP requests to the Book |
 
 ### HyperBook DB
 
@@ -302,7 +302,7 @@ Joined: {{MarkdownUIinput:date}}
 
 Without `db_mode`, a Book is a free-layout DB: each page is any Markdown, and the Book itself is written.
 
-### MarkdownAI DB
+### HyperBook DB API
 
 Page numbers start at 1. In a template DB, page 1 is the definition, so the data starts at page 2.
 
@@ -392,7 +392,7 @@ htmx replaces a part of the page with HTML from another Card, without reloading 
 
 - Use a relative URL.
 - A Card with variables or signatures is not returned (status 422).
-- MarkdownAI DB answers in JSON, not HTML: show its data with JavaScript.
+- HyperBook DB API answers in JSON, not HTML: show its data with JavaScript.
 - htmx does not work in a MiniApp inside PapeRobo, because of the sandbox. Use JavaScript there.
 
 ### _hyperscript
@@ -521,7 +521,7 @@ main().catch((e) => { console.error(e.message); process.exit(1); });
 - `args` is a list of strings: up to 20, each up to 1000 characters.
 - Only the owner can run it, signed in on `www.hypercardbook.org`, with the Pro plan or above.
 - One run takes up to 30 seconds, and the output up to 20,000 characters. The limit is 30 runs a minute.
-- Every run starts new and keeps no files. Save results in MarkdownAI DB from the Card.
+- Every run starts new and keeps no files. Save results in HyperBook DB API from the Card.
 
 ## MarkdownWeb coding conventions
 
