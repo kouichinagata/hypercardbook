@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { marked } from 'marked';
+import { escapeCode } from '$lib/markdown-scripts';
 import { parseBookFrontmatter } from '$lib/book-frontmatter';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -127,7 +128,7 @@ ${markdown}
                 if (codeLang === 'mermaid') {
                     return `<div class="mermaid">${codeText}</div>`;
                 }
-                return `<pre><code>${codeText}</code></pre>`;
+                return `<pre><code>${escapeCode(codeText)}</code></pre>`;
             };
             
             let bodyHtml = marked.parse(processed, { renderer, breaks: true }) as string;

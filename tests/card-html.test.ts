@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cardStyles, renderCardHtml } from '../src/lib/card-html.ts';
+import { escapeCode, takeScripts } from '../src/lib/markdown-scripts.ts';
 
 const card = `---
 title: Part
@@ -49,3 +50,28 @@ test('Book blank lines: <br> as before, but after a table they stand alone so th
     assert.equal(blankLineBreaks('Text', 2), '<br><br>\n');
     assert.equal(blankLineBreaks(table, 1), '\n\n<br>\n\n');
 });
+
+test('takeScripts keeps a script whole when it uses template literals', () => {
+    const md = 'Text\n\n<script>\nconst a = `x ${1}`;\nout.textContent = `y`;\n</script>\nAfter';
+    const taken = takeScripts(md);
+    assert.equal(taken.scripts, '<script>\nconst a = `x ${1}`;\nout.textContent = `y`;\n</script>');
+    assert.ok(!taken.markdown.includes('<script>'));
+    assert.ok(taken.markdown.includes('After'));
+});
+
+test('takeScripts leaves <script> in inline code and code blocks as text', () => {
+    const md = 'Use `<script src="a.js"></script>` here.\n\n```html\n<script>x()</script>\n```\n';
+    const taken = takeScripts(md);
+    assert.equal(taken.scripts, '');
+    assert.equal(taken.markdown, md);
+});
+
+test('code blocks show HTML as text, and a hand-written &lt; is not escaped twice', () => {
+    const html = renderCardHtml('```html\n<b>bold</b> &lt;script> a && b\n```');
+    assert.ok(html.includes('<pre><code>&lt;b&gt;bold&lt;/b&gt; &lt;script&gt; a &amp;&amp; b</code></pre>'), html);
+});
+
+test('escapeCode keeps character references and escapes the rest', () => {
+    assert.equal(escapeCode('<a href="x">&amp; &#60; &#x3c; & ;</a>'), '&lt;a href="x"&gt;&amp; &#60; &#x3c; &amp; ;&lt;/a&gt;');
+});
+

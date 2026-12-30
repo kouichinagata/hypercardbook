@@ -11,7 +11,7 @@
     import { isVerifyDocument, usesVerify } from '$lib/signature/contract';
     import { RemoteCalcTables } from '$lib/signature/remote-calc.svelte';
     import { evaluateCalcs, hasCalcs, replaceConfirmedCalcs } from '$lib/signature/calc';
-    import { takeScripts } from '$lib/markdown-scripts';
+    import { escapeCode, takeScripts } from '$lib/markdown-scripts';
     import { blankLineBreaks } from '$lib/card-html';
     import { VerifyView, type VerifySigner } from '$lib/signature/verify-view.svelte';
     import { watchScripts } from '$lib/card-scripts';
@@ -1258,7 +1258,7 @@
             if (codeLang === 'mermaid') {
                 return `<div class="mermaid">${codeText}</div>`;
             }
-            return `<pre><code>${codeText}</code></pre>`;
+            return `<pre><code>${escapeCode(codeText)}</code></pre>`;
         };
         marked.use({ renderer, breaks: true });
 

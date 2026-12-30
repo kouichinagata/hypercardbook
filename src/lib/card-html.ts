@@ -1,7 +1,7 @@
 // A Card's Markdown as HTML: used by the Card viewer (Card.svelte) and by the htmx fragment of /hypercard/{id}
 // (hooks.server.ts), so a Card loaded into another one looks as it does on its own page.
 import { marked } from 'marked';
-import { takeScripts } from './markdown-scripts.ts';
+import { escapeCode, takeScripts } from './markdown-scripts.ts';
 
 const FRONTMATTER = /^---\s*[\s\S]*?\s*---/;
 const STYLE_BLOCK = /<style>([\s\S]*?)<\/style>/gi;
@@ -106,7 +106,7 @@ export function renderCardHtml(markdown: string, options: { slots?: (md: string)
         if (codeLang === 'mermaid') {
             return `<div class="mermaid">${codeText}</div>`;
         }
-        return `<pre><code>${codeText}</code></pre>`;
+        return `<pre><code>${escapeCode(codeText)}</code></pre>`;
     };
 
     let html = marked.parse(processed, { renderer, breaks: true }) as string;

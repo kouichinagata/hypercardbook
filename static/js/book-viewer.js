@@ -299,6 +299,13 @@
 
             // Setup custom renderer for marked
             if (window.marked) {
+                // Code block text as HTML: < and > as text; an & that starts a character reference is kept
+                // (same as escapeCode in src/lib/markdown-scripts.ts)
+                const escapeCode = (text) => text.replace(/[&<>]/g, (ch, offset) => {
+                    if (ch === '<') return '&lt;';
+                    if (ch === '>') return '&gt;';
+                    return /^&(#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/i.test(text.slice(offset)) ? '&' : '&amp;';
+                });
                 const renderer = new window.marked.Renderer();
                 renderer.code = function(code, lang) {
                     let codeText = typeof code === 'object' ? code.text : code;
@@ -306,7 +313,7 @@
                     if (codeLang === 'mermaid') {
                         return `<div class="mermaid">${codeText}</div>`;
                     }
-                    return `<pre><code>${codeText}</code></pre>`;
+                    return `<pre><code>${escapeCode(codeText)}</code></pre>`;
                 };
                 window.marked.use({ renderer, breaks: true });
             }

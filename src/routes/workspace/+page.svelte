@@ -14,6 +14,7 @@
     import { applyImageEdit, describeImageEditResult, extractImageEditJob, runImageEditJob, type ImageEditJob } from '$lib/image-edit-job';
     import { assembleMangaBook, extractMangaJob, runMangaJob, type MangaJob } from '$lib/manga-job';
     import { marked } from 'marked';
+    import { escapeCode } from '$lib/markdown-scripts';
     import { effectivePlanFromUser } from '$lib/plan';
     import { DDC_CLASSES, getDdcFullLabel } from '$lib/ddc';
     import { canShareByLink, shareModeOf, type ShareMode } from '$lib/link-access';
@@ -1705,7 +1706,7 @@ ${markdown}
             if (codeLang === 'mermaid') {
                 return `<div class="mermaid">${codeText}</div>`;
             }
-            return `<pre><code>${codeText}</code></pre>`;
+            return `<pre><code>${escapeCode(codeText)}</code></pre>`;
         };
         marked.use({ renderer, breaks: true });
 
