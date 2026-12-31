@@ -6,6 +6,7 @@
     import Bookshelf from '$lib/components/Bookshelf.svelte';
     import AiModelPicker from '$lib/components/AiModelPicker.svelte';
     import { AI_KEYS_CHANGED_EVENT, aiRequestHeaders } from '$lib/ai-model';
+    import { readHyperAiShellSettings, saveHyperAiShellOnServer, writeHyperAiShellSettings } from '$lib/hyperaishell';
     import { nextDisabledPluginIds, resolveActivePluginIds } from '$lib/plugins';
     import PublicSearchMenu from '$lib/components/PublicSearchMenu.svelte';
     import { MAX_MINI_APPS } from '$lib/mini-app';
@@ -504,6 +505,8 @@
             const key = localStorage.getItem(`user_${provider}_api_key`)?.trim();
             if (key) hashParams.push(`sync_${provider}_api_key=${encodeURIComponent(key)}`);
         }
+        const hsh = readHyperAiShellSettings();
+        if (hsh.url && hsh.key) hashParams.push(`sync_hyperaishell_url=${encodeURIComponent(hsh.url)}`, `sync_hyperaishell_api_key=${encodeURIComponent(hsh.key)}`);
         return hashParams.length > 0 ? `${targetUrl}#${hashParams.join('&')}` : targetUrl;
     }
 
@@ -1529,10 +1532,11 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
     let userClaudeApiKey = $state('');
     let claudeSaveSuccess = $state(false);
     let geminiSaveSuccess = $state(false);
-    // HyperAIShell API: the author's own hsh server (a tunnel URL) and its API key, kept on our server. The key is never shown again.
+    // HyperAIShell API: the author's own hsh server (a tunnel URL) and its API key. Saved in this browser like the other keys,
+    // and on our server (encrypted) to sign tickets for others who open the author's Cards.
     let hshServerUrl = $state('');
     let hshSavedUrl = $state<string | null>(null);
-    let hshApiKey = $state('');
+    let hshApiKey = $state(''); // also in this browser, like the other keys
     let hshMessage = $state('');
     let hshBusy = $state(false);
     let openaiSaveSuccess = $state(false);
@@ -1981,7 +1985,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         geminiSaveSuccess = false;
         openaiSaveSuccess = false;
         claudeSaveSuccess = false;
-        hshApiKey = '';
+        ({ url: hshServerUrl, key: hshApiKey } = readHyperAiShellSettings());
         hshMessage = '';
 
         showSettingsModal = true;
@@ -2021,7 +2025,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
             const res = await fetch('/api/hyperaishell');
             if (!res.ok) return;
             hshSavedUrl = (await res.json()).url;
-            hshServerUrl = hshSavedUrl || '';
+            if (!hshServerUrl) hshServerUrl = hshSavedUrl || '';
         } catch {}
     }
 
@@ -2029,16 +2033,9 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         hshBusy = true;
         hshMessage = '';
         try {
-            const res = await fetch('/api/hyperaishell', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ url: hshServerUrl, key: hshApiKey })
-            });
-            const out = await res.json();
-            if (!res.ok) throw new Error(out.error || 'Could not save.');
-            hshSavedUrl = out.url;
-            hshServerUrl = out.url;
-            hshApiKey = '';
+            hshApiKey = hshApiKey.trim();
+            hshSavedUrl = hshServerUrl = await saveHyperAiShellOnServer(hshServerUrl, hshApiKey);
+            writeHyperAiShellSettings(hshServerUrl, hshApiKey);
             hshMessage = '✓ Saved. Your Cards can now call this server.';
         } catch (err: any) {
             hshMessage = err.message || String(err);
@@ -2057,6 +2054,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
             hshSavedUrl = null;
             hshServerUrl = '';
             hshApiKey = '';
+            writeHyperAiShellSettings('', '');
             hshMessage = '✓ Removed.';
         } catch (err: any) {
             hshMessage = err.message || String(err);
@@ -2075,6 +2073,11 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
             for (const provider of ['openai', 'gemini', 'anthropic']) {
                 const key = localStorage.getItem(`user_${provider}_api_key`)?.trim();
                 if (key) params.set(`sync_${provider}_api_key`, key);
+            }
+            const hsh = readHyperAiShellSettings();
+            if (hsh.url && hsh.key) {
+                params.set('sync_hyperaishell_url', hsh.url);
+                params.set('sync_hyperaishell_api_key', hsh.key);
             }
             if (session) {
                 params.set('access_token', session.access_token);
@@ -3880,7 +3883,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                             <div class="form-group" style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 20px; margin-top: 20px;">
                                 <label for="setting-hsh-url">HyperAIShell API</label>
                                 <p style="margin: 4px 0 8px 0; font-size: 12px; color: #9ca3af; line-height: 1.4;">
-                                    Publish your HyperAIShell (hsh) server through your own tunnel, and let others use it from your Cards. Enter the server URL and the API key made by <code>aapikey</code>. The key is kept encrypted on our server; your Cards get a ticket that expires in an hour, never the key.
+                                    Publish your HyperAIShell (hsh) server through your own tunnel, and let others use it from your Cards. Enter the server URL and the API key made by <code>aapikey</code>. The key is saved in this browser and kept encrypted on our server; your Cards get a ticket that expires in an hour, never the key.
                                 </p>
                                 <input
                                     type="url"
@@ -3897,7 +3900,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                         name="hypercardbook-hyperaishell-api-key"
                                         autocomplete="off"
                                         bind:value={hshApiKey}
-                                        placeholder={hshSavedUrl ? 'Saved (enter a new key to replace it)' : 'Enter the API key from aapikey'}
+                                        placeholder="Enter the API key from aapikey"
                                         style="flex: 1;"
                                     />
                                     <button
@@ -3926,10 +3929,10 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                 {/if}
                             </div>
 
-                            <!-- PapeRobo Sync (all saved keys: OpenAI / Gemini / Claude) -->
+                            <!-- PapeRobo Sync (all saved keys: OpenAI / Gemini / Claude / HyperAIShell) -->
                             <div style="margin-top: 20px; padding: 16px; background: rgba(167, 139, 250, 0.1); border: 1px solid rgba(167, 139, 250, 0.2); border-radius: 6px;">
                                 <p style="margin: 0 0 12px 0; font-size: 13px; color: #e9d5ff; line-height: 1.4;">
-                                    To sync all saved API keys (OpenAI, Gemini, Claude) with HyperRobo, click the button below to launch HyperRobo and store them securely.
+                                    To sync all saved API keys (OpenAI, Gemini, Claude, HyperAIShell) with HyperRobo, click the button below to launch HyperRobo and store them securely.
                                 </p>
                                 <button
                                     type="button"

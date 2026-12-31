@@ -5,6 +5,7 @@
 	import { env } from '$env/dynamic/public';
 	import { dev } from '$app/environment';
 	import { isMarkdownHost } from '$lib/content-origin';
+	import { saveHyperAiShellOnServer, writeHyperAiShellSettings } from '$lib/hyperaishell';
 	import '../app.css';
 
 	let { data, children } = $props();
@@ -38,6 +39,15 @@
 					}
 				}
 			}
+			// HyperAIShell API settings from HyperRobo: kept in this browser, and on our server for tickets
+			const hshUrl = params.get('sync_hyperaishell_url')?.trim();
+			const hshKey = params.get('sync_hyperaishell_api_key')?.trim();
+			const syncHsh = hshUrl && hshKey ? () => saveHyperAiShellOnServer(hshUrl, hshKey).catch((e) => console.error('Failed to save synced HyperAIShell API settings:', e)) : null;
+			if (hshUrl && hshKey) {
+				writeHyperAiShellSettings(hshUrl, hshKey);
+				hasSyncedKey = true;
+			}
+			if (syncHsh && !(accessToken && refreshToken)) syncHsh();
 			if (hasSyncedKey && !(accessToken && refreshToken)) {
 				window.history.replaceState(null, '', window.location.pathname + window.location.search);
 			}
@@ -51,6 +61,7 @@
 						// 履歴からハッシュを取り除いてURLをクリーンにする
 						const newUrl = window.location.pathname + window.location.search;
 						window.history.replaceState(null, '', newUrl);
+						syncHsh?.();
 						invalidateAll(); // SvelteKitのデータを再読込してUIを更新
 					} else {
 						console.error('Failed to set session from hash:', error);

@@ -48,3 +48,41 @@ export function setHyperAiShell(info: HyperAiShellInfo): void {
         return fetch(input, { ...init, headers });
     };
 }
+
+// The author's own settings in Settings > API Key, kept in this browser like the other API keys
+// (user_*_api_key) and synced with HyperRobo the same way. Our server also keeps it, encrypted, to sign tickets.
+const URL_STORAGE = 'user_hyperaishell_url';
+const KEY_STORAGE = 'user_hyperaishell_api_key';
+
+export function readHyperAiShellSettings(): { url: string; key: string } {
+    try {
+        return { url: localStorage.getItem(URL_STORAGE)?.trim() || '', key: localStorage.getItem(KEY_STORAGE)?.trim() || '' };
+    } catch {
+        return { url: '', key: '' };
+    }
+}
+
+/** Empty values remove the saved settings */
+export function writeHyperAiShellSettings(url: string, key: string): void {
+    try {
+        if (url && key) {
+            localStorage.setItem(URL_STORAGE, url);
+            localStorage.setItem(KEY_STORAGE, key);
+        } else {
+            localStorage.removeItem(URL_STORAGE);
+            localStorage.removeItem(KEY_STORAGE);
+        }
+    } catch {}
+}
+
+/** Saves to our server (for tickets). Returns the saved URL, or throws with the server's message. */
+export async function saveHyperAiShellOnServer(url: string, key: string): Promise<string> {
+    const res = await fetch('/api/hyperaishell', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, key })
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || 'Could not save.');
+    return out.url;
+}
