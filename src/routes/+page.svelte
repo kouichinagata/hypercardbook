@@ -6,7 +6,7 @@
     import Bookshelf from '$lib/components/Bookshelf.svelte';
     import AiModelPicker from '$lib/components/AiModelPicker.svelte';
     import { AI_KEYS_CHANGED_EVENT, aiRequestHeaders } from '$lib/ai-model';
-    import { loadPreviewHyperAiShell, readHyperAiShellSettings, saveHyperAiShellOnServer, writeHyperAiShellSettings } from '$lib/hyperaishell';
+    import { loadPreviewHyperAiShell, setHyperAiShell, readHyperAiShellSettings, saveHyperAiShellOnServer, writeHyperAiShellSettings } from '$lib/hyperaishell';
     import { nextDisabledPluginIds, resolveActivePluginIds } from '$lib/plugins';
     import PublicSearchMenu from '$lib/components/PublicSearchMenu.svelte';
     import { MAX_MINI_APPS } from '$lib/mini-app';
@@ -328,9 +328,11 @@
 
     const isUuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
+    // The preview calls the author's HyperAIShell server with the same ticket others get from a saved Card.
+    // $effect.pre: set before the Card's own scripts run, as on a Card page
+    $effect.pre(() => { setHyperAiShell(data.hyperAiShell); });
+    onDestroy(() => setHyperAiShell(null));
     onMount(() => {
-        // The preview calls the author's HyperAIShell server with the same ticket others get from a saved Card
-        if (data.session) void loadPreviewHyperAiShell();
         try {
             if (localStorage.getItem(PLAN_MODE_KEY) === '1') {
                 planMode = true;

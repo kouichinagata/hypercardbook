@@ -2,7 +2,7 @@
     import { isCardMarkdown } from '$lib/play-mode';
     import { isSameDocument, parseBookFrontmatter } from '$lib/book-frontmatter';
     import { onDestroy, onMount, tick, untrack } from 'svelte';
-    import { loadPreviewHyperAiShell } from '$lib/hyperaishell';
+    import { setHyperAiShell } from '$lib/hyperaishell';
     import { page } from '$app/state';
     import { goto, invalidateAll } from '$app/navigation';
     import Book from '$lib/components/Book.svelte';
@@ -240,9 +240,11 @@
     // AI 実行（チャット送信）の中止用。Stop ボタンと、画面を離れたときに使う
     let generateAbort: AbortController | null = null;
     onDestroy(() => { mangaAbort?.abort(); generateAbort?.abort(); });
+    // The preview calls the author's HyperAIShell server with the same ticket others get from a saved Card.
+    // $effect.pre: set before the Card's own scripts run, as on a Card page
+    $effect.pre(() => { setHyperAiShell(data.hyperAiShell); });
+    onDestroy(() => setHyperAiShell(null));
     onMount(() => {
-        // The preview calls the author's HyperAIShell server with the same ticket others get from a saved Card
-        void loadPreviewHyperAiShell();
         const refresh = () => { hasGeminiKey = hasUserGeminiKey(); };
         refresh();
         window.addEventListener(AI_KEYS_CHANGED_EVENT, refresh);

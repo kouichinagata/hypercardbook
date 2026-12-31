@@ -3,8 +3,15 @@ import { error } from '@sveltejs/kit';
 import fs from 'fs';
 import path from 'path';
 import { isBookUuid } from '$lib/unlisted-mini-app';
+import { previewHyperAiShell } from '$lib/server/hyperaishell-preview';
 
-export const load: PageServerLoad = async ({ url, locals, fetch }) => {
+// The preview gets the author's HyperAIShell ticket with the data, as a Card page does (see hypercard/[id]/+page.server.ts)
+export const load: PageServerLoad = async (event) => {
+    const [data, hyperAiShell] = await Promise.all([loadWorkspace(event), previewHyperAiShell(event.locals.session?.user?.id)]);
+    return { ...data, hyperAiShell };
+};
+
+const loadWorkspace = async ({ url, locals, fetch }: Parameters<PageServerLoad>[0]) => {
     const bookId = url.searchParams.get('id');
     const supabase = locals.supabase;
 

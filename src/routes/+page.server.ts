@@ -2,6 +2,7 @@ import { isCardLike, normalizePlayMode } from '$lib/play-mode';
 import { isTemplate } from '$lib/signature/contract';
 import type { PageServerLoad } from './$types';
 import { biographySlug, ensureBiographyBook } from '$lib/server/biography';
+import { previewHyperAiShell } from '$lib/server/hyperaishell-preview';
 
 const SAMPLE_STACK_ID = 'c9ee4774-d099-41a1-b1e7-b42f7a2b4c68';
 const OWN_BOOK_COLUMNS = 'id, slug, title, author, cover_image, theme_color, user_id, markdown_content, updated_at, is_public';
@@ -181,6 +182,8 @@ export const load: PageServerLoad = async ({ locals }) => {
         // Public books are intentionally loaded only when the user opens that shelf.
         publicBooks: [] as any[],
         hasMorePublic: true,
-        currentUserId: locals.session?.user?.id || null
+        currentUserId: locals.session?.user?.id || null,
+        // For the preview, as a Card page gets it (see hypercard/[id]/+page.server.ts)
+        hyperAiShell: await previewHyperAiShell(locals.session?.user?.id)
     };
 };
