@@ -2,7 +2,7 @@
     import { isCardMarkdown } from '$lib/play-mode';
     import { isSameDocument, parseBookFrontmatter } from '$lib/book-frontmatter';
     import { onDestroy, onMount, tick, untrack } from 'svelte';
-    import { setHyperAiShell } from '$lib/hyperaishell';
+    import { hyperAiShellScript, setHyperAiShell } from '$lib/hyperaishell';
     import { page } from '$app/state';
     import { goto, invalidateAll } from '$app/navigation';
     import Book from '$lib/components/Book.svelte';
@@ -241,9 +241,8 @@
     let generateAbort: AbortController | null = null;
     onDestroy(() => { mangaAbort?.abort(); generateAbort?.abort(); });
     // The preview calls the author's HyperAIShell server with the same ticket others get from a saved Card.
-    // $effect.pre: set before the Card's own scripts run, as on a Card page
+    // On first load the page's HTML sets it (hyperAiShellScript below); this sets it when the app moves here
     $effect.pre(() => { setHyperAiShell(data.hyperAiShell); });
-    onDestroy(() => setHyperAiShell(null));
     onMount(() => {
         const refresh = () => { hasGeminiKey = hasUserGeminiKey(); };
         refresh();
@@ -2173,6 +2172,9 @@ ${markdown}
 
 
 </script>
+
+<!-- Runs before the Card's own scripts (see $lib/hyperaishell) -->
+<svelte:head>{@html hyperAiShellScript(data.hyperAiShell)}</svelte:head>
 
 
 

@@ -3,8 +3,8 @@
     import SecretDocument from '$lib/components/SecretDocument.svelte';
     import { parseBookFrontmatter } from '$lib/book-frontmatter';
     import { resolveActivePluginIds } from '$lib/plugins';
-    import { onDestroy, onMount } from 'svelte';
-    import { setHyperAiShell } from '$lib/hyperaishell';
+    import { onMount } from 'svelte';
+    import { hyperAiShellScript, setHyperAiShell } from '$lib/hyperaishell';
     import { page } from '$app/state';
     import SignNavigator from '$lib/signature/SignNavigator.svelte';
     import { aiRequestHeaders } from '$lib/ai-model';
@@ -16,9 +16,8 @@
     let { data } = $props();
 
     // The author's HyperAIShell server and ticket: htmx and window.hyperAiShell.fetch add it to requests to that server.
-    // $effect.pre: set before the Card's own scripts run
+    // On first load the page's HTML sets it (hyperAiShellScript below); this sets it when the app moves here
     $effect.pre(() => { setHyperAiShell(data.hyperAiShell); });
-    onDestroy(() => setHyperAiShell(null));
     let activePluginIds = $derived(resolveActivePluginIds(data.session?.user?.user_metadata));
 
     // Signing: anyone with the link signs your / MarkdownAIverify slots; `my` is the owner's (logged in)
@@ -97,6 +96,8 @@
 </script>
 
 <svelte:head>
+    <!-- Runs before the Card's own scripts (see $lib/hyperaishell) -->
+    {@html hyperAiShellScript(data.hyperAiShell)}
     <!-- Loaded before the Card body so the MiniApp's own scripts can call paperobo.ask() -->
     {#if data.isMiniApp}<script src="/js/paperobo-ask.v1.js"></script>{/if}
 </svelte:head>

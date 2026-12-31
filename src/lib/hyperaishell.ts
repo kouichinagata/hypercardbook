@@ -1,52 +1,64 @@
-// HyperAIShell (hsh) API in the browser: the Card page got the author's server URL and a ticket from the server
-// (see $lib/server/hyperaishell); the editor preview gets the same ticket from /api/hyperaishell/ticket. Requests to that server get `Authorization: Bearer <ticket>`:
-// htmx requests on their own, and fetch through window.hyperAiShell.fetch. Nothing is added for any other URL
-// (127.0.0.1 on the viewer's own machine needs nothing). The Card never holds the author's key.
+// HyperAIShell (hsh) API in the browser: the page got the author's server URL and a ticket from our server
+// (see $lib/server/hyperaishell). Requests to that server get `Authorization: Bearer <ticket>`: htmx requests on
+// their own, and fetch through window.hyperAiShell.fetch. Nothing is added for any other URL (127.0.0.1 on the
+// viewer's own machine needs nothing). The Card never holds the author's key.
+//
+// A Card's scripts run while the browser reads the server's HTML, before this app starts. So the page's HTML first
+// runs installHyperAiShell itself (hyperAiShellScript in <svelte:head>), and the app calls the same function when
+// it moves to another page: window.hyperAiShell is there whenever a Card's script reads it, even on load.
 
 export type HyperAiShellInfo = { url: string; ticket: string } | null | undefined;
 
-/** True when `requestUrl` (resolved against `base`) is on the author's server: same origin, under its path */
-export function isServerRequest(requestUrl: string, serverUrl: string, base: string): boolean {
-    try {
-        const target = new URL(requestUrl, base);
-        const server = new URL(serverUrl);
-        if (target.origin !== server.origin) return false;
-        const root = server.pathname.replace(/\/+$/, '');
-        return root === '' || target.pathname === root || target.pathname.startsWith(root + '/');
-    } catch {
-        return false;
-    }
-}
-
-let current: HyperAiShellInfo = null;
-let installed = false;
-
-function authorization(requestUrl: string): string | null {
-    return current && isServerRequest(requestUrl, current.url, window.location.href) ? `Bearer ${current.ticket}` : null;
-}
-
-/** The page's server URL and ticket (null when the author has none). Installs the htmx hook and window.hyperAiShell once. */
-export function setHyperAiShell(info: HyperAiShellInfo): void {
-    if (typeof window === 'undefined') return;
-    current = info?.url && info.ticket ? info : null;
-    const api = ((window as any).hyperAiShell ??= {});
-    api.url = current?.url ?? null;
-    if (installed) return;
-    installed = true;
-    document.addEventListener('htmx:configRequest', (event: Event) => {
-        const detail = (event as CustomEvent).detail;
-        const auth = detail ? authorization(String(detail.path)) : null;
+/**
+ * Sets window.hyperAiShell ({ url, fetch }) for `info` (null: no server). Installs the htmx hook once.
+ * Self-contained (no imports, nothing from outside): hyperAiShellScript sends its source in the page's HTML.
+ */
+export function installHyperAiShell(info: HyperAiShellInfo): void {
+    var w = window as any;
+    var api = w.hyperAiShell || (w.hyperAiShell = {});
+    var state = api[Symbol.for('hypercardbook.hyperAiShell')] || (api[Symbol.for('hypercardbook.hyperAiShell')] = { info: null });
+    state.info = info && info.url && info.ticket ? { url: info.url, ticket: info.ticket } : null;
+    api.url = state.info ? state.info.url : null;
+    if (state.installed) return;
+    state.installed = true;
+    // The ticket's header when `requestUrl` is on the author's server: same origin, under its path
+    var authorization = function (requestUrl: string): string | null {
+        if (!state.info) return null;
+        try {
+            var target = new URL(requestUrl, w.location.href);
+            var server = new URL(state.info.url);
+            var root = server.pathname.replace(/\/+$/, '');
+            var under = root === '' || target.pathname === root || target.pathname.indexOf(root + '/') === 0;
+            return target.origin === server.origin && under ? 'Bearer ' + state.info.ticket : null;
+        } catch (e) {
+            return null;
+        }
+    };
+    w.document.addEventListener('htmx:configRequest', function (event: any) {
+        var detail = event.detail;
+        var auth = detail ? authorization(String(detail.path)) : null;
         if (auth) detail.headers['Authorization'] = auth;
     });
     // fetch with the ticket for the author's server; any other URL is a plain fetch
-    api.fetch = (input: RequestInfo | URL, init: RequestInit = {}) => {
-        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-        const auth = authorization(url);
-        if (!auth) return fetch(input, init);
-        const headers = new Headers(init.headers);
+    api.fetch = function (input: any, init?: RequestInit) {
+        var url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        var auth = authorization(url);
+        if (!auth) return w.fetch(input, init);
+        var headers = new Headers(init && init.headers);
         headers.set('Authorization', auth);
-        return fetch(input, { ...init, headers });
+        return w.fetch(input, Object.assign({}, init, { headers: headers }));
     };
+}
+
+/** The page's server URL and ticket (null when the author has none), when the app opens or moves to a page */
+export function setHyperAiShell(info: HyperAiShellInfo): void {
+    if (typeof window !== 'undefined') installHyperAiShell(info);
+}
+
+/** For <svelte:head>: a script that runs installHyperAiShell while the browser reads the page, before any Card script */
+export function hyperAiShellScript(info: HyperAiShellInfo): string {
+    var data = JSON.stringify(info && info.url && info.ticket ? { url: info.url, ticket: info.ticket } : null).replace(/</g, '\\u003c');
+    return '<' + 'script>(' + installHyperAiShell.toString() + ')(' + data + ');</' + 'script>';
 }
 
 /** Editor preview: the signed-in author's ticket, made as for a saved Card page. Ask again after the settings change. */

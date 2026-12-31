@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { hyperAiShellForPage, keyHash, makeTicket, normalizeServerUrl, sealSettings } from '../src/lib/server/hyperaishell.ts';
-import { isServerRequest } from '../src/lib/hyperaishell.ts';
+import { hyperAiShellScript, installHyperAiShell } from '../src/lib/hyperaishell.ts';
 
 const SECRET = randomBytes(32).toString('base64');
 const OWNER = '11111111-2222-3333-4444-555555555555';
@@ -53,12 +53,51 @@ test('a Card page of the owner gets the URL and a ticket; nothing without settin
     assert.equal(await hyperAiShellForPage(admin(other), OWNER, 'card-1', SECRET), null);
 });
 
-test('isServerRequest matches the author server only', () => {
-    const base = 'https://markdown.hypercardbook.org/hypercard/x';
-    assert.ok(isServerRequest('https://hsh.example.com/run/asysinfo', 'https://hsh.example.com', base));
-    assert.ok(isServerRequest('https://hsh.example.com/api/run/a', 'https://hsh.example.com/api', base));
-    assert.ok(!isServerRequest('https://hsh.example.com/apix/run/a', 'https://hsh.example.com/api', base));
-    assert.ok(!isServerRequest('http://127.0.0.1:8765/run/a', 'https://hsh.example.com', base));
-    assert.ok(!isServerRequest('https://evil.example.com/run/a', 'https://hsh.example.com', base));
-    assert.ok(!isServerRequest('/run/a', 'https://hsh.example.com', base));
+// A browser for installHyperAiShell: window.location, document (htmx events) and fetch, recording the headers sent
+function fakeBrowser() {
+    const listeners: Record<string, (event: any) => void> = {};
+    const sent: { url: string; auth: string | null }[] = [];
+    const w: any = {
+        location: { href: 'https://markdown.hypercardbook.org/hypercard/x' },
+        document: { addEventListener: (name: string, fn: (event: any) => void) => { listeners[name] = fn; } },
+        fetch: async (input: string, init?: RequestInit) => { sent.push({ url: input, auth: new Headers(init?.headers).get('Authorization') }); return new Response('{}'); }
+    };
+    w.window = w;
+    const htmx = (path: string) => { const detail = { path, headers: {} as Record<string, string> }; listeners['htmx:configRequest']({ detail }); return detail.headers['Authorization'] ?? null; };
+    return { w, sent, htmx };
+}
+
+test('installHyperAiShell adds the ticket to requests to the author server only', async () => {
+    const { w, sent, htmx } = fakeBrowser();
+    (globalThis as any).window = w;
+    try {
+        installHyperAiShell({ url: 'https://hsh.example.com/api', ticket: 't1.x.y' });
+        assert.equal(w.hyperAiShell.url, 'https://hsh.example.com/api');
+        await w.hyperAiShell.fetch('https://hsh.example.com/api/run/a', { method: 'POST' });
+        await w.hyperAiShell.fetch('https://hsh.example.com/apix/run/a');
+        await w.hyperAiShell.fetch('https://evil.example.com/api/run/a');
+        await w.hyperAiShell.fetch('http://127.0.0.1:8765/run/a');
+        assert.deepEqual(sent.map((s) => s.auth), ['Bearer t1.x.y', null, null, null]);
+        assert.equal(htmx('https://hsh.example.com/api/run/a'), 'Bearer t1.x.y');
+        assert.equal(htmx('/run/a'), null);
+        // Another page with no server: nothing is added any more
+        installHyperAiShell(null);
+        assert.equal(w.hyperAiShell.url, null);
+        assert.equal(htmx('https://hsh.example.com/api/run/a'), null);
+    } finally {
+        delete (globalThis as any).window;
+    }
+});
+
+test('hyperAiShellScript sets window.hyperAiShell when the page HTML is read', async () => {
+    const html = hyperAiShellScript({ url: 'https://hsh.example.com', ticket: 't1.</script>' });
+    assert.ok(html.startsWith('<script>') && html.endsWith('</script>'));
+    const body = html.slice('<script>'.length, -'</script>'.length);
+    assert.ok(!body.includes('</script'));
+    const { w, sent } = fakeBrowser();
+    new Function('window', 'Symbol', 'URL', 'Headers', body)(w, Symbol, URL, Headers);
+    assert.equal(w.hyperAiShell.url, 'https://hsh.example.com');
+    await w.hyperAiShell.fetch('https://hsh.example.com/run/a');
+    assert.equal(sent[0].auth, 'Bearer t1.</script>');
+    assert.equal(hyperAiShellScript(null).includes('(null)'), true);
 });
