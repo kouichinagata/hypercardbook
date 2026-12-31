@@ -6,7 +6,7 @@
     import Bookshelf from '$lib/components/Bookshelf.svelte';
     import AiModelPicker from '$lib/components/AiModelPicker.svelte';
     import { AI_KEYS_CHANGED_EVENT, aiRequestHeaders } from '$lib/ai-model';
-    import { readHyperAiShellSettings, saveHyperAiShellOnServer, writeHyperAiShellSettings } from '$lib/hyperaishell';
+    import { loadPreviewHyperAiShell, readHyperAiShellSettings, saveHyperAiShellOnServer, writeHyperAiShellSettings } from '$lib/hyperaishell';
     import { nextDisabledPluginIds, resolveActivePluginIds } from '$lib/plugins';
     import PublicSearchMenu from '$lib/components/PublicSearchMenu.svelte';
     import { MAX_MINI_APPS } from '$lib/mini-app';
@@ -329,6 +329,8 @@
     const isUuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
     onMount(() => {
+        // The preview calls the author's HyperAIShell server with the same ticket others get from a saved Card
+        if (data.session) void loadPreviewHyperAiShell();
         try {
             if (localStorage.getItem(PLAN_MODE_KEY) === '1') {
                 planMode = true;
@@ -2036,6 +2038,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
             hshApiKey = hshApiKey.trim();
             hshSavedUrl = hshServerUrl = await saveHyperAiShellOnServer(hshServerUrl, hshApiKey);
             writeHyperAiShellSettings(hshServerUrl, hshApiKey);
+            void loadPreviewHyperAiShell();
             hshMessage = '✓ Saved. Your Cards can now call this server.';
         } catch (err: any) {
             hshMessage = err.message || String(err);
@@ -2055,6 +2058,7 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
             hshServerUrl = '';
             hshApiKey = '';
             writeHyperAiShellSettings('', '');
+            void loadPreviewHyperAiShell();
             hshMessage = '✓ Removed.';
         } catch (err: any) {
             hshMessage = err.message || String(err);

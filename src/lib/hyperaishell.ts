@@ -1,5 +1,5 @@
 // HyperAIShell (hsh) API in the browser: the Card page got the author's server URL and a ticket from the server
-// (see $lib/server/hyperaishell). Requests to that server get `Authorization: Bearer <ticket>`:
+// (see $lib/server/hyperaishell); the editor preview gets the same ticket from /api/hyperaishell/ticket. Requests to that server get `Authorization: Bearer <ticket>`:
 // htmx requests on their own, and fetch through window.hyperAiShell.fetch. Nothing is added for any other URL
 // (127.0.0.1 on the viewer's own machine needs nothing). The Card never holds the author's key.
 
@@ -47,6 +47,16 @@ export function setHyperAiShell(info: HyperAiShellInfo): void {
         headers.set('Authorization', auth);
         return fetch(input, { ...init, headers });
     };
+}
+
+/** Editor preview: the signed-in author's ticket, made as for a saved Card page. Ask again after the settings change. */
+export async function loadPreviewHyperAiShell(): Promise<void> {
+    try {
+        const res = await fetch('/api/hyperaishell/ticket');
+        setHyperAiShell(res.ok ? await res.json() : null);
+    } catch {
+        setHyperAiShell(null);
+    }
 }
 
 // The author's own settings in Settings > API Key, kept in this browser like the other API keys

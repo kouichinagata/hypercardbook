@@ -140,8 +140,8 @@ export const load: PageServerLoad = async ({ params, locals, url, fetch, setHead
         }
 
         const isEmbed = url.searchParams.get('embed') === 'true';
-        // The author's HyperAIShell server and a ticket for it, when the Book calls an hsh command (/run/)
-        const hyperAiShell = markdownContent.includes('/run/') ? await hyperAiShellForPage(adminClient, ownerId, row?.id ?? id, env.SECRET_DB_KEY).catch(() => null) : null;
+        // The author's HyperAIShell server and a ticket for it (null when the author has no settings)
+        const hyperAiShell = await hyperAiShellForPage(adminClient, ownerId, row?.id ?? id, env.SECRET_DB_KEY).catch(() => null);
         const initialPageIndex = callParam
             ? initialSpreadIndexForCall(markdownContent, callParam)
             : Number.isInteger(pageParam) && pageParam > 0 ? pageParam - 1 : -1;

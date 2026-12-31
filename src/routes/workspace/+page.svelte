@@ -2,6 +2,7 @@
     import { isCardMarkdown } from '$lib/play-mode';
     import { isSameDocument, parseBookFrontmatter } from '$lib/book-frontmatter';
     import { onDestroy, onMount, tick, untrack } from 'svelte';
+    import { loadPreviewHyperAiShell } from '$lib/hyperaishell';
     import { page } from '$app/state';
     import { goto, invalidateAll } from '$app/navigation';
     import Book from '$lib/components/Book.svelte';
@@ -240,6 +241,8 @@
     let generateAbort: AbortController | null = null;
     onDestroy(() => { mangaAbort?.abort(); generateAbort?.abort(); });
     onMount(() => {
+        // The preview calls the author's HyperAIShell server with the same ticket others get from a saved Card
+        void loadPreviewHyperAiShell();
         const refresh = () => { hasGeminiKey = hasUserGeminiKey(); };
         refresh();
         window.addEventListener(AI_KEYS_CHANGED_EVENT, refresh);
