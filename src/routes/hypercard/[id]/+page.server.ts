@@ -10,6 +10,8 @@ import { effectivePlanFromUser, isPaidPlan } from '$lib/plan';
 import { isBookUuid } from '$lib/unlisted-mini-app';
 import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
+import { hyperAiShellForPage } from '$lib/server/hyperaishell';
 
 export const load: PageServerLoad = async ({ params, locals, url, fetch, setHeaders }) => {
     const { id } = params;
@@ -56,6 +58,8 @@ export const load: PageServerLoad = async ({ params, locals, url, fetch, setHead
         }
 
         const isEmbed = url.searchParams.get('embed') === 'true';
+        // The author's HyperAIShell server and a ticket for it, when the Card calls an hsh command (/run/)
+        const hyperAiShell = markdownContent.includes('/run/') ? await hyperAiShellForPage(adminClient, ownerId, row?.id ?? id, env.SECRET_DB_KEY).catch(() => null) : null;
         return {
             markdown: markdownContent,
             id,
@@ -67,6 +71,7 @@ export const load: PageServerLoad = async ({ params, locals, url, fetch, setHead
             isMiniApp: isMiniApp(parseBookFrontmatter(markdownContent).playMode),
             currentUserId: ownerId,
             // Sent back with signatures so the signer is known (see ticketViewer in sign/+server.ts)
-            shareTicket: shareToken || ''
+            shareTicket: shareToken || '',
+            hyperAiShell
         };
 };

@@ -1,6 +1,7 @@
 <script lang="ts">
     import { isCardMarkdown } from '$lib/play-mode';
-    import { onMount } from 'svelte';
+    import { onDestroy, onMount } from 'svelte';
+    import { setHyperAiShell } from '$lib/hyperaishell';
     import Book from '$lib/components/Book.svelte';
     import { resolveActivePluginIds } from '$lib/plugins';
     import Card from '$lib/components/Card.svelte';
@@ -14,6 +15,11 @@
     import { changeableSignKinds, hasSignMarkers } from '$lib/signature/markers';
 
     let { data } = $props();
+
+    // The author's HyperAIShell server and ticket: htmx and window.hyperAiShell.fetch add it to requests to that server.
+    // $effect.pre: set before the Card's own scripts run
+    $effect.pre(() => { setHyperAiShell(data.hyperAiShell); });
+    onDestroy(() => setHyperAiShell(null));
 
     let isCard = $derived(isCardMarkdown(data.markdown) || (!data.markdown.includes('play_mode: book') && !/Page\s*\d+:/i.test(data.markdown) && !/(?:^|\n)\s*\*\*\*\s*(?:\n|$)/.test(data.markdown)));
     let activePluginIds = $derived(resolveActivePluginIds(data.session?.user?.user_metadata));

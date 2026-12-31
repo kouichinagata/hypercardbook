@@ -1529,6 +1529,12 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
     let userClaudeApiKey = $state('');
     let claudeSaveSuccess = $state(false);
     let geminiSaveSuccess = $state(false);
+    // HyperAIShell API: the author's own hsh server (a tunnel URL) and its API key, kept on our server. The key is never shown again.
+    let hshServerUrl = $state('');
+    let hshSavedUrl = $state<string | null>(null);
+    let hshApiKey = $state('');
+    let hshMessage = $state('');
+    let hshBusy = $state(false);
     let openaiSaveSuccess = $state(false);
 
     
@@ -1975,9 +1981,12 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
         geminiSaveSuccess = false;
         openaiSaveSuccess = false;
         claudeSaveSuccess = false;
+        hshApiKey = '';
+        hshMessage = '';
 
         showSettingsModal = true;
         if (data.session) loadApiKey();
+        if (data.session) loadHyperAiShell();
     }
 
     function saveGeminiKey() {
@@ -2005,6 +2014,54 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
             claudeSaveSuccess = true;
             setTimeout(() => { claudeSaveSuccess = false; }, 3000);
         }
+    }
+
+    async function loadHyperAiShell() {
+        try {
+            const res = await fetch('/api/hyperaishell');
+            if (!res.ok) return;
+            hshSavedUrl = (await res.json()).url;
+            hshServerUrl = hshSavedUrl || '';
+        } catch {}
+    }
+
+    async function saveHyperAiShell() {
+        hshBusy = true;
+        hshMessage = '';
+        try {
+            const res = await fetch('/api/hyperaishell', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: hshServerUrl, key: hshApiKey })
+            });
+            const out = await res.json();
+            if (!res.ok) throw new Error(out.error || 'Could not save.');
+            hshSavedUrl = out.url;
+            hshServerUrl = out.url;
+            hshApiKey = '';
+            hshMessage = '✓ Saved. Your Cards can now call this server.';
+        } catch (err: any) {
+            hshMessage = err.message || String(err);
+        }
+        hshBusy = false;
+    }
+
+    async function removeHyperAiShell() {
+        if (!confirm('Remove the HyperAIShell API settings? Your Cards will stop calling your server.')) return;
+        hshBusy = true;
+        hshMessage = '';
+        try {
+            const res = await fetch('/api/hyperaishell', { method: 'DELETE' });
+            const out = await res.json();
+            if (!res.ok) throw new Error(out.error || 'Could not remove.');
+            hshSavedUrl = null;
+            hshServerUrl = '';
+            hshApiKey = '';
+            hshMessage = '✓ Removed.';
+        } catch (err: any) {
+            hshMessage = err.message || String(err);
+        }
+        hshBusy = false;
     }
 
     function launchPapeRoboSync() {
@@ -3816,6 +3873,56 @@ ${selectedStackBooks.map(b => `- [${b.title}](${b.isStack || b.playMode === 'sta
                                     <p style="margin: 8px 0 0 0; font-size: 12px; color: #22c55e;">
                                         ✓ Saved locally! Please synchronize with HyperRobo.
                                     </p>
+                                {/if}
+                            </div>
+
+                            <!-- HyperAIShell API: the author's own hsh server, for others to use from the author's Cards -->
+                            <div class="form-group" style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 20px; margin-top: 20px;">
+                                <label for="setting-hsh-url">HyperAIShell API</label>
+                                <p style="margin: 4px 0 8px 0; font-size: 12px; color: #9ca3af; line-height: 1.4;">
+                                    Publish your HyperAIShell (hsh) server through your own tunnel, and let others use it from your Cards. Enter the server URL and the API key made by <code>aapikey</code>. The key is kept encrypted on our server; your Cards get a ticket that expires in an hour, never the key.
+                                </p>
+                                <input
+                                    type="url"
+                                    id="setting-hsh-url"
+                                    autocomplete="off"
+                                    bind:value={hshServerUrl}
+                                    placeholder="https://hsh.example.com"
+                                    style="width: 100%; box-sizing: border-box;"
+                                />
+                                <div style="display: flex; gap: 8px; margin-top: 8px;">
+                                    <input
+                                        type="password"
+                                        id="setting-hsh-key"
+                                        name="hypercardbook-hyperaishell-api-key"
+                                        autocomplete="off"
+                                        bind:value={hshApiKey}
+                                        placeholder={hshSavedUrl ? 'Saved (enter a new key to replace it)' : 'Enter the API key from aapikey'}
+                                        style="flex: 1;"
+                                    />
+                                    <button
+                                        type="button"
+                                        class="plan-btn"
+                                        style="width: auto; padding: 0 16px; background: #a78bfa; border-color: #a78bfa; color: white;"
+                                        onclick={saveHyperAiShell}
+                                        disabled={hshBusy || !hshServerUrl.trim() || !hshApiKey.trim()}
+                                    >
+                                        Save
+                                    </button>
+                                    {#if hshSavedUrl}
+                                        <button
+                                            type="button"
+                                            class="plan-btn"
+                                            style="width: auto; padding: 0 16px;"
+                                            onclick={removeHyperAiShell}
+                                            disabled={hshBusy}
+                                        >
+                                            Remove
+                                        </button>
+                                    {/if}
+                                </div>
+                                {#if hshMessage}
+                                    <p style="margin: 8px 0 0 0; font-size: 12px; color: {hshMessage.startsWith('✓') ? '#22c55e' : '#f87171'};">{hshMessage}</p>
                                 {/if}
                             </div>
 

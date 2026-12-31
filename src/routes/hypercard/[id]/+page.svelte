@@ -3,7 +3,8 @@
     import SecretDocument from '$lib/components/SecretDocument.svelte';
     import { parseBookFrontmatter } from '$lib/book-frontmatter';
     import { resolveActivePluginIds } from '$lib/plugins';
-    import { onMount } from 'svelte';
+    import { onDestroy, onMount } from 'svelte';
+    import { setHyperAiShell } from '$lib/hyperaishell';
     import { page } from '$app/state';
     import SignNavigator from '$lib/signature/SignNavigator.svelte';
     import { aiRequestHeaders } from '$lib/ai-model';
@@ -13,6 +14,11 @@
     import { changeableSignKinds, hasSignMarkers } from '$lib/signature/markers';
 
     let { data } = $props();
+
+    // The author's HyperAIShell server and ticket: htmx and window.hyperAiShell.fetch add it to requests to that server.
+    // $effect.pre: set before the Card's own scripts run
+    $effect.pre(() => { setHyperAiShell(data.hyperAiShell); });
+    onDestroy(() => setHyperAiShell(null));
     let activePluginIds = $derived(resolveActivePluginIds(data.session?.user?.user_metadata));
 
     // Signing: anyone with the link signs your / MarkdownAIverify slots; `my` is the owner's (logged in)

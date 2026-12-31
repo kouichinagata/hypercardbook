@@ -10,6 +10,8 @@ import { adminClient } from '$lib/server/signatures';
 import { effectivePlanFromUser, isPaidPlan } from '$lib/plan';
 import type { PageServerLoad } from './$types';
 import { error, redirect } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
+import { hyperAiShellForPage } from '$lib/server/hyperaishell';
 import fs from 'fs';
 import path from 'path';
 
@@ -138,6 +140,8 @@ export const load: PageServerLoad = async ({ params, locals, url, fetch, setHead
         }
 
         const isEmbed = url.searchParams.get('embed') === 'true';
+        // The author's HyperAIShell server and a ticket for it, when the Book calls an hsh command (/run/)
+        const hyperAiShell = markdownContent.includes('/run/') ? await hyperAiShellForPage(adminClient, ownerId, row?.id ?? id, env.SECRET_DB_KEY).catch(() => null) : null;
         const initialPageIndex = callParam
             ? initialSpreadIndexForCall(markdownContent, callParam)
             : Number.isInteger(pageParam) && pageParam > 0 ? pageParam - 1 : -1;
@@ -150,7 +154,8 @@ export const load: PageServerLoad = async ({ params, locals, url, fetch, setHead
             currentUserId: ownerId,
             initialPageIndex,
             // Sent back with signatures so the signer is known (see ticketViewer in hypercard/[id]/sign/+server.ts)
-            shareTicket: shareToken || ''
+            shareTicket: shareToken || '',
+            hyperAiShell
         };
 };
 
