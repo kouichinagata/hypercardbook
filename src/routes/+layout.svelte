@@ -4,7 +4,7 @@
 	import { createBrowserClient } from '@supabase/ssr';
 	import { env } from '$env/dynamic/public';
 	import { dev } from '$app/environment';
-	import { isMarkdownHost } from '$lib/content-origin';
+	import { isContentHost } from '$lib/content-origin';
 	import { saveHyperAiShellOnServer, writeHyperAiShellSettings } from '$lib/hyperaishell';
 	import '../app.css';
 
@@ -17,8 +17,8 @@
 	);
 
 	onMount(() => {
-		// The content domain (markdown.hypercardbook.org) never signs in or stores API keys: author scripts run there.
-		if (isMarkdownHost(window.location.hostname, dev)) return;
+		// The content domains (markdown. and html.hypercardbook.org) never sign in or store API keys: author scripts run there.
+		if (isContentHost(window.location.hostname, dev)) return;
 		// URLのハッシュからトークンを取得してセッションを同期
 		if (typeof window !== 'undefined' && window.location.hash) {
 			const hash = window.location.hash.substring(1);

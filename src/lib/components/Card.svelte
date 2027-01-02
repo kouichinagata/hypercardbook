@@ -340,9 +340,10 @@
         const targetSlug = cardSlug || id;
         if (targetSlug && currentUserId) {
             const publishedUrl = `/published/${currentUserId}/${targetSlug}.html`;
-            fetch(publishedUrl)
+            // A file on another domain answers with a redirect, which is not followed here (it would need CORS)
+            fetch(publishedUrl, { redirect: 'manual' })
                 .then(res => {
-                    if (res.ok) {
+                    if (res.ok || res.type === 'opaqueredirect') {
                         hasPublishedHtml = true;
                     }
                 })

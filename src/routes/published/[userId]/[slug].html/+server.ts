@@ -1,7 +1,9 @@
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
+import { dev } from '$app/environment';
+import { publishedHtmlRedirect } from '$lib/content-origin';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = async ({ params, locals }) => {
+export const GET: RequestHandler = async ({ params, locals, url }) => {
     const { userId, slug } = params;
     const supabase = locals.supabase;
 
@@ -11,10 +13,19 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
     const storagePath = `${userId}/published/${slug}.html`;
 
+    const bucket = supabase.storage.from('HyperCardBookBucket');
+
+    // Its first publication decides its domain: www for the files from before html.hypercardbook.org, html for newer ones
+    const { data: info, error: infoError } = await bucket.info(storagePath);
+    if (infoError || !info) {
+        console.error(`Failed to find published HTML in storage: ${storagePath}`, infoError);
+        throw error(404, 'Published book not found.');
+    }
+    const target = publishedHtmlRedirect(url, info.createdAt, dev);
+    if (target) throw redirect(302, target);
+
     // Download the standalone HTML file from Supabase Storage
-    const { data, error: downloadError } = await supabase.storage
-        .from('HyperCardBookBucket')
-        .download(storagePath);
+    const { data, error: downloadError } = await bucket.download(storagePath);
 
     if (downloadError || !data) {
         console.error(`Failed to download published HTML from storage: ${storagePath}`, downloadError);

@@ -3,7 +3,7 @@ import { type Handle, redirect } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { env as publicEnv } from '$env/dynamic/public';
 import { dev } from '$app/environment';
-import { contentOrigins, isMarkdownHost } from '$lib/content-origin';
+import { contentOrigins, isContentHost, isHtmlHost } from '$lib/content-origin';
 import { loadCardSource } from '$lib/server/card-source';
 import { stripFrontmatter } from '$lib/book-frontmatter';
 import { cardStyles, renderCardHtml } from '$lib/card-html';
@@ -89,12 +89,18 @@ async function cardSourceResponse(event: Parameters<Handle>[0]['event']): Promis
 // Paths the markdown (content) domain serves: the viewers, the signing endpoint of a card, and the static files they read.
 // The Verify API is anonymous and reads no cookies, so a card there can call it. So is the HyperBook DB API (the owner's card or an API key),
 // and the tables an XLOOKUP reads in another document (read there with no one signed in).
-const MARKDOWN_PATHS = /^\/(hypercard|hyperbook)\/[^/]+\/?$|^\/hypercard\/[^/]+\/sign\/?$|^\/hyperbook\/[^/]+\/db\/?$|^\/(samples|books|js)\/|^\/api\/verify\/check\/?$|^\/api\/calc\/source\/?$/;
+const MARKDOWN_PATHS = /^\/(hypercard|hyperbook)\/[^/]+\/?$|^\/hypercard\/[^/]+\/sign\/?$|^\/hyperbook\/[^/]+\/db\/?$|^\/(samples|books|js)\/|^\/api\/verify\/check\/?$|^\/api\/calc\/source\/?$|^\/published\//;
+// Paths the html domain serves: the exported files, the static files and the anonymous APIs they may call.
+// A Card loaded there as a script, stylesheet or fragment is served too; a Card or Book opened as a page is not.
+const HTML_PATHS = /^\/published\/|^\/hyperbook\/[^/]+\/db\/?$|^\/(samples|books|js|css)\/|^\/api\/verify\/check\/?$|^\/api\/calc\/source\/?$/;
 
 export const handle: Handle = async ({ event, resolve }) => {
-    // The content domain never signs anyone in: no session cookies are read or written there.
-    const markdownHost = isMarkdownHost(event.url.hostname, dev);
-    if (markdownHost && !MARKDOWN_PATHS.test(event.url.pathname) && event.url.pathname !== '/paperobo/cover') {
+    // The content domains never sign anyone in: no session cookies are read or written there.
+    const contentHost = isContentHost(event.url.hostname, dev);
+    const served = isHtmlHost(event.url.hostname, dev)
+        ? HTML_PATHS.test(event.url.pathname) || (CARD_PATH.test(event.url.pathname) && cardSourceKind(event.request) !== null)
+        : MARKDOWN_PATHS.test(event.url.pathname) || event.url.pathname === '/paperobo/cover';
+    if (contentHost && !served) {
         if (event.url.pathname.startsWith('/api/')) return new Response(JSON.stringify({ error: 'Not found.' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
         throw redirect(302, `${contentOrigins(event.url, dev).www}${event.url.pathname}${event.url.search}#`);
     }
@@ -102,7 +108,7 @@ export const handle: Handle = async ({ event, resolve }) => {
         publicEnv.PUBLIC_SUPABASE_URL || env.PUBLIC_SUPABASE_URL || '',
         publicEnv.PUBLIC_SUPABASE_ANON_KEY || env.PUBLIC_SUPABASE_ANON_KEY || '',
         {
-            cookies: markdownHost ? { getAll: () => [], setAll() {} } : {
+            cookies: contentHost ? { getAll: () => [], setAll() {} } : {
                 getAll() {
                     return event.cookies.getAll();
                 },
